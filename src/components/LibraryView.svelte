@@ -5,6 +5,7 @@
   import { displayTitle, matchesQuery, sortKeyAuthor, titleSortKey, uniqueSorted } from '../lib/search';
   import type { Book } from '../lib/types';
   import { locationFlag } from '../lib/countries';
+  import { countKinds } from '../lib/categories';
 
   let {
     books,
@@ -190,7 +191,7 @@
     </div>
 
     <p class="muted small count-line">
-      {filtersOn ? t.shownOf(filtered.length, shelfBooks.length) : t.bookCount(shelfBooks.length)}
+      {filtersOn ? t.shownOf(t.kindCount(countKinds(filtered)), shelfBooks.length) : t.kindCount(countKinds(shelfBooks))}
       {#if selecting}
         · <button class="linkbtn" onclick={selectAllShown}>{filtered.every((b) => selected[b.id]) ? t.selectNone : t.selectAllShown}</button>
       {/if}

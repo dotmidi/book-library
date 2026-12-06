@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { barcodeVariants, gtinCheckDigit, isValidGtin, parseCode, sameBarcode } from '../src/lib/barcode';
 import { formatVolume, normalizeVolume, volumeTitle } from '../src/lib/volume';
 import { mapMusicBrainz, musicCategory } from '../src/lib/lookup/musicbrainz';
+import { isMusic } from '../src/lib/categories';
 import { authorMatches, bestMatch, mapOLSearch, titleSimilarity } from '../src/lib/lookup/titleSearch';
 import { countryCode, flagEmoji, locationFlag, suggestLocations } from '../src/lib/countries';
 import { codeFromInput, metaValue, parseFriends } from '../src/lib/friends/sharing';
@@ -66,7 +67,45 @@ describe('MusicBrainz', () => {
     expect(musicCategory('12" Vinyl')).toBe('Vinyl');
     expect(musicCategory('7"')).toBe('Vinyl');
     expect(musicCategory('Cassette')).toBe('Cassette');
-    expect(musicCategory(undefined)).toBe('Music');
+    expect(musicCategory(undefined)).toBe('CD');
+    expect(musicCategory('Digital Media')).toBe('CD');
+    expect(musicCategory('DVD-Video')).toBe('DVD');
+  });
+  it('gives everything a category automatically, without overwriting yours', async () => {
+    const { defaultCategory, itemKind, isMusic } = await import('../src/lib/categories');
+    expect(defaultCategory({ isbn13: '9781974734641', category: '' })).toBe('Book');
+    expect(defaultCategory({ isbn13: '9781974734641', category: 'Manga' })).toBe('Manga');
+    expect(defaultCategory({ barcode: '4571696527134', category: '' })).toBe('CD');
+    expect(defaultCategory({ barcode: '9771234567003', category: '' })).toBe('Magazine');
+    expect(defaultCategory({ category: '' })).toBe('Book');
+    expect(itemKind({ barcode: '9771234567003', category: 'Magazine' })).toBe('magazine');
+    expect(isMusic({ barcode: '9771234567003', category: '' })).toBe(false);
+  });
+  it('does not say "library" twice for a friend who named their library', async () => {
+    const { t } = await import('../src/lib/strings');
+    expect(t.friendLibraryName('Tamaxi')).toBe('Tamaxi’s library');
+    expect(t.friendLibraryName('Alara’s Library')).toBe('Alara’s Library');
+  });
+  it('counts by kind: "87 books · 21 CDs", or just books', async () => {
+    const { countKinds } = await import('../src/lib/categories');
+    const { t } = await import('../src/lib/strings');
+    const items = [
+      { isbn13: '9781974734641', category: 'Manga' },
+      { isbn13: '9781974738939', category: '' },
+      { barcode: '4571696527134', category: 'CD' },
+      { barcode: '0077774644624', category: '' },
+      { barcode: '0602557382396', category: 'Vinyl' },
+    ];
+    expect(t.kindCount(countKinds(items))).toBe('2 books · 2 CDs · 1 record');
+    expect(t.kindCount(countKinds(items.slice(0, 1)))).toBe('1 book');
+    expect(t.kindCount(countKinds([]))).toBe('0 books');
+  });
+  it('gives music items square covers, but not DVDs or books', () => {
+    expect(isMusic({ barcode: '4571696527134', isbn13: '', category: 'CD' })).toBe(true);
+    expect(isMusic({ barcode: '4571696527134', isbn13: '', category: '' })).toBe(true);
+    expect(isMusic({ barcode: '', isbn13: '', category: 'Vinyl' })).toBe(true);
+    expect(isMusic({ barcode: '5051892003413', isbn13: '', category: 'DVD' })).toBe(false);
+    expect(isMusic({ barcode: '', isbn13: '9781974734641', category: 'Manga' })).toBe(false);
   });
   it('fills a music item: barcode kept, no ISBN, category set', () => {
     const b = metadataToBook({ title: 'Abbey Road', category: 'CD', authors: ['The Beatles'] }, '', '', '077774644624');

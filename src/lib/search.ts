@@ -32,21 +32,16 @@ export function uniqueSorted(values: string[]): string[] {
   return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
-/** The title as written on the book (shown on the book's own page). */
-export function originalTitle(b: Book, fallback: string): string {
-  return b.title || (b.isbn13 ? `${fallback} (${b.isbn13})` : fallback);
-}
-
-/** The title shown in the library: the English translation when there is one. */
+/** The title as written on the book, everywhere (an English title typed by hand only shows under it on the book page). */
 export function displayTitle(b: Book, fallback: string): string {
-  return b.title_en || originalTitle(b, fallback);
+  return b.title || (b.isbn13 ? `${fallback} (${b.isbn13})` : fallback);
 }
 
 const ARTICLE = /^(?:the|a|an|de|het|een|le|la|les|der|die|das)\s+|^l'/;
 
-/** A–Z key: the shown title without a leading article ("The Quintessential Quintuplets" sorts under Q). */
+/** A–Z key: the title without a leading article ("The Quintessential Quintuplets" sorts under Q). */
 export function titleSortKey(b: Book): string {
-  return fold(b.title_en || b.title).replace(/^[^\p{L}\p{N}]+/u, '').replace(ARTICLE, '');
+  return fold(b.title).replace(/^[^\p{L}\p{N}]+/u, '').replace(ARTICLE, '');
 }
 
 export function sortKeyAuthor(b: Book): string {

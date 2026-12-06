@@ -7,11 +7,8 @@
 <div class="welcome">
   <div class="inner">
     <img class="logo" src="./icon-192.png" alt="" width="88" height="88" />
-    <h1>{t.welcomeTitle}</h1>
-    <p class="lead">{t.welcomeBody}</p>
-    <ul>
-      {#each t.welcomePoints as p}<li>{p}</li>{/each}
-    </ul>
+    <!-- One line per phrase: "Your collection," / "in your own Google Sheet". -->
+    <h1>{#each t.welcomeTitle.split(/(?<=,)\s+/) as line}<span class="line">{line}</span>{/each}</h1>
 
     {#if !config.clientId}
       <p class="card notice">{t.notConfigured}</p>
@@ -42,7 +39,8 @@
       <button onclick={() => library.signIn()}>{t.tryAgain}</button>
     {/if}
 
-    <p class="foot small"><a href="./privacy.html">{t.privacyLink}</a></p>
+    <!-- Google requires the privacy policy link on the sign-in screen; not needed while just connecting. -->
+    {#if library.phase !== 'connecting'}<p class="foot small"><a href="./privacy.html">{t.privacyLink}</a></p>{/if}
   </div>
 </div>
 
@@ -65,19 +63,12 @@
   }
   h1 {
     font-size: 1.7rem;
+    line-height: 1.25;
+    text-wrap: balance;
+    margin: 0 auto 2.5rem;
   }
-  .lead {
-    color: var(--muted);
-    font-size: 1.05rem;
-  }
-  ul {
-    text-align: left;
-    margin: 1.25rem auto 1.75rem;
-    padding-left: 1.2rem;
-    max-width: 400px;
-  }
-  li {
-    margin-bottom: 0.4rem;
+  .line {
+    display: block;
   }
   .google {
     min-height: 56px;
@@ -101,7 +92,11 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
+    gap: 1rem;
+  }
+  .connecting p {
+    margin: 0;
+    color: var(--muted);
   }
   .spinner {
     width: 32px;

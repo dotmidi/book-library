@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Book } from '../lib/types';
   import { findCover, sharpCover } from '../lib/lookup/covers';
+  import { isMusic } from '../lib/categories';
 
   let { book, size = 'md' }: { book: Book; size?: 'sm' | 'md' | 'lg' } = $props();
   let failed = $state(false);
@@ -31,7 +32,7 @@
   const src = $derived(book.cover_url && !failed ? sharpCover(book.cover_url) : found ? sharpCover(found) : '');
 </script>
 
-<div class="cover {size}" style="--hue: {hue}">
+<div class="cover {size}" class:square={isMusic(book)} style="--hue: {hue}">
   {#if src}
     <img {src} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = true)} />
   {:else}
@@ -45,6 +46,12 @@
 <style>
   .cover {
     aspect-ratio: 2 / 3;
+  }
+  /* CDs and records: square like the case. */
+  .cover.square {
+    aspect-ratio: 1 / 1;
+  }
+  .cover {
     border-radius: 6px;
     overflow: hidden;
     background: var(--surface-2);

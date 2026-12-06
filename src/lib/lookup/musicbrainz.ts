@@ -24,14 +24,13 @@ interface MBRelease {
   'release-group'?: { id?: string };
 }
 
-/** CD, Vinyl, Cassette… from the release's medium format. */
+/** CD, Vinyl, Cassette… from the release's medium format. Unknown formats count as CD (what people scan). */
 export function musicCategory(format: string | undefined): string {
   const f = (format ?? '').toLowerCase();
   if (f.includes('vinyl') || /^\d+"/.test(f)) return 'Vinyl';
   if (f.includes('cassette')) return 'Cassette';
   if (f.includes('dvd') || f.includes('blu-ray')) return 'DVD';
-  if (f.includes('cd')) return 'CD';
-  return 'Music';
+  return 'CD';
 }
 
 export function mapMusicBrainz(barcode: string, releases: MBRelease[] | undefined): BookMetadata | null {

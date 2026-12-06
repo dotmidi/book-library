@@ -192,17 +192,9 @@ describe('Open Library series', () => {
   });
 });
 
-describe('translation helpers', () => {
-  it('picks the source language from the script, then the language field', async () => {
-    const { sourceLanguage } = await import('../src/lib/translate');
-    expect(sourceLanguage('よふかしのうた公式ファンブック', 'Japanese')).toBe('ja');
-    expect(sourceLanguage('初級日本語〈げんき〉ワークブック １', 'English')).toBe('ja');
-    expect(sourceLanguage('Nutuk', 'Turkish')).toBe('tr');
-    expect(sourceLanguage('How to Build a Car', 'English')).toBeNull();
-    expect(sourceLanguage('Look Back', '')).toBeNull();
-  });
-  it('splits parallel titles', async () => {
-    const { splitParallelTitle } = await import('../src/lib/translate');
+describe('parallel titles', () => {
+  it('keeps the original-language part', async () => {
+    const { splitParallelTitle } = await import('../src/lib/titles');
     expect(splitParallelTitle('ソードアート・オンラインabec画集 = SWORD ART ONLINE')).toEqual({ title: 'ソードアート・オンラインabec画集', english: 'SWORD ART ONLINE' });
     expect(splitParallelTitle('Horimiya =')).toEqual({ title: 'Horimiya', english: '' });
     expect(splitParallelTitle('2 + 2 = 4')).toEqual({ title: '2 + 2 = 4', english: '' });
@@ -210,10 +202,11 @@ describe('translation helpers', () => {
 });
 
 describe('titleSortKey', () => {
-  it('ignores a leading article and sorts by the shown title', async () => {
+  it('ignores a leading article and sorts by the original title', async () => {
     const { titleSortKey } = await import('../src/lib/search');
     expect(titleSortKey(book('The Quintessential Quintuplets, Vol. 1'))).toBe(titleSortKey(book('Quintessential Quintuplets, Vol. 1')));
-    expect(titleSortKey(book('よふかしのうた', { title_en: 'Call of the Night' }))).toBe('call of the night');
+    // A hand-typed English title doesn't change where a book sorts.
+    expect(titleSortKey(book('よふかしのうた', { title_en: 'Call of the Night' }))).toBe('よふかしのうた');
   });
 });
 
@@ -228,15 +221,6 @@ describe('covers', () => {
   });
 });
 
-describe('seriesNameCandidates', () => {
-  it('cuts Japanese titles where the book type starts', async () => {
-    const { seriesNameCandidates } = await import('../src/lib/translate');
-    expect(seriesNameCandidates('よふかしのうた公式ファンブック')).toEqual(['よふかしのうた']);
-    expect(seriesNameCandidates('その着せ替え人形は恋をする Season 2 TVアニメ公式ファンブック')).toEqual(['その着せ替え人形は恋をする']);
-    expect(seriesNameCandidates('ウマ娘プリティーダービーアニメーションガイドROAD TO THE TOP')).toContain('ウマ娘プリティーダービー');
-    expect(seriesNameCandidates('ヱヴァンゲリヲン新劇場版:Qアニメーション原画集 上巻')[0]).toBe('ヱヴァンゲリヲン新劇場版:Q');
-  });
-});
 
 describe('googleCoverQuery', () => {
   it('searches volumes in the app format and requires the same volume', async () => {

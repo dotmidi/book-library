@@ -10,6 +10,7 @@ import type { SeriesGroup } from '../series';
 import { formatVolume } from '../volume';
 import { guessLanguage } from '../isbnRegion';
 import { findCover } from '../lookup/covers';
+import { isMagazineCode } from '../categories';
 import { scanFeedback } from './feedback';
 
 export type CardState =
@@ -101,7 +102,11 @@ class ScanSession {
     };
     this.cards = [card, ...this.cards].slice(0, 30);
     scanFeedback(existing ? 'duplicate' : 'ok');
-    if (!existing) this.lookup(card.key, false);
+    if (!existing && card.kind === 'barcode' && isMagazineCode(card.code)) {
+      // A magazine (ISSN barcode): nothing can look it up, so the form opens for the title.
+      card.draft.category = 'Magazine';
+      card.state = 'editing';
+    } else if (!existing) this.lookup(card.key, false);
     return '';
   }
 

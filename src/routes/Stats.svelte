@@ -2,6 +2,7 @@
   import { library } from '../lib/store/library.svelte';
   import { t } from '../lib/strings';
   import { locationFlag } from '../lib/countries';
+  import { ITEM_KINDS, countKinds } from '../lib/categories';
 
   type Bar = { label: string; value: number };
 
@@ -19,7 +20,12 @@
 
   // Wishlist items aren't owned yet, so they don't count.
   const books = $derived(library.books.filter((b) => !b.wishlist));
-  const total = $derived(books.length);
+  // One tile per kind present (Books, CDs…); always at least the Books tile.
+  const kinds = $derived.by(() => {
+    const c = countKinds(books);
+    const present = ITEM_KINDS.filter((k) => c[k]);
+    return (present.length ? present : (['book'] as const)).map((k) => ({ label: t.kindNames[k], value: c[k] }));
+  });
   const copies = $derived(books.reduce((n, b) => n + (b.copies || 1), 0));
   const lent = $derived(books.filter((b) => b.lent_to).length);
   const byLanguage = $derived(countBy(books.map((b) => b.language)));
@@ -67,7 +73,7 @@
 <div class="page">
   <h1>{t.statsTitle}</h1>
   <div class="tiles">
-    <div class="card tile"><span class="big">{total}</span><span class="muted">{t.totalBooks}</span></div>
+    {#each kinds as k (k.label)}<div class="card tile"><span class="big">{k.value}</span><span class="muted">{k.label}</span></div>{/each}
     <div class="card tile"><span class="big">{copies}</span><span class="muted">{t.totalCopies}</span></div>
     <div class="card tile"><span class="big">{lent}</span><span class="muted">{t.lentOut}</span></div>
   </div>
@@ -97,7 +103,7 @@
 <style>
   .tiles {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
     gap: 0.75rem;
     margin-bottom: 1rem;
   }

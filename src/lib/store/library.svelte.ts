@@ -22,7 +22,8 @@ import { changedFields } from '../sheets/mapping';
 import { sameBarcode } from '../barcode';
 import { groupSeries, parseVolume, sameVolumeTitle, seriesKey } from '../series';
 import { formatVolume } from '../volume';
-import { needsTranslation, sourceLanguage, splitParallelTitle, translateTitle } from '../translate';
+import { splitParallelTitle } from '../titles';
+import { defaultCategory } from '../categories';
 import { findCover } from '../lookup/covers';
 import { newId, todayIso, type Book } from '../types';
 import * as db from './db';
@@ -71,8 +72,6 @@ class Library {
   private hardErrors = 0;
   private cacheTimer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
-  private translating = false;
-  private translateTried = new Set<string>();
   private coversTried = new Set<string>();
   private fillingCovers = false;
 
@@ -211,7 +210,7 @@ class Library {
     this.warnings = res.warnings;
     this.lastSync = Date.now();
     await this.saveCacheNow();
-    void this.translateMissing();
+    void this.fillCategories();
     void this.fillMissingCovers();
   }
 
@@ -271,23 +270,22 @@ class Library {
     b.id ||= newId();
     b.date_added ||= todayIso();
     b.needs_details = b.needs_details || !b.title;
+    b.category = defaultCategory(b);
     Object.assign(b, this.tidyTitle(b));
     // Appended like in the sheet, so "recently added" sorting matches after a reload.
     this.books = [...this.books, b];
     await this.enqueue({ kind: 'add', book: b });
-    void this.translateMissing();
     return b;
   }
 
   /**
    * A new book's title in the library's own style:
-   *  - "X = Y" parallel titles keep only X (the English title is translated from it);
+   *  - "X = Y" parallel titles keep only X (the original-language title);
    *  - a volume of a series you already have gets that series' name: "Quintessential
    *    Quintuplets 7" next to "The Quintessential Quintuplets, Vol. 1" becomes
    *    "The Quintessential Quintuplets, Vol. 7".
    */
   tidyTitle(b: Pick<Book, 'title' | 'title_en'>): Pick<Book, 'title' | 'title_en'> {
-    // The English half of a parallel title is often incomplete, so it's translated properly instead.
     let title = splitParallelTitle(b.title).title;
     const title_en = b.title_en;
     const p = parseVolume(title);
@@ -321,25 +319,16 @@ class Library {
     }
   }
 
-  /** Fill in English titles for books in other languages, one at a time in the background. */
-  async translateMissing(retry = false) {
-    if (retry) this.translateTried.clear();
-    if (this.translating) return;
-    this.translating = true;
-    try {
-      for (;;) {
-        const b = this.books.find((x) => needsTranslation(x) && !this.translateTried.has(x.id));
-        if (!b) break;
-        this.translateTried.add(b.id);
-        try {
-          const en = await translateTitle(b.title, sourceLanguage(b.title, b.language)!);
-          if (en) await this.update(b.id, { title_en: en });
-        } catch {
-          break; // offline or today's quota used up: the rest are done another time
-        }
-      }
-    } finally {
-      this.translating = false;
+  /**
+   * Every item gets a category, like a new scan would: "Book", "Magazine" or
+   * "CD" (see defaultCategory). Categories you set are never changed, except that
+   * music saved as "Music" (an older app version) becomes "CD".
+   */
+  private async fillCategories() {
+    for (const b of [...this.books]) {
+      const music = !!b.barcode && b.category.trim().toLowerCase() === 'music';
+      if (b.category.trim() && !music) continue;
+      await this.update(b.id, { category: music ? 'CD' : defaultCategory(b) });
     }
   }
 

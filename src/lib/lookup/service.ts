@@ -13,6 +13,7 @@ import { lookupMusic } from './musicbrainz';
 import { searchByTitle } from './titleSearch';
 import { guessLanguage } from '../isbnRegion';
 import { normalizeVolume } from '../volume';
+import { defaultCategory } from '../categories';
 import { findCover } from './covers';
 
 /**
@@ -70,8 +71,8 @@ export async function lookupBook(isbn13: string, opts: { force?: boolean; signal
 
 /** CDs, vinyl and other music by their product barcode (MusicBrainz). */
 export async function lookupBarcode(barcode: string, opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<LookupOutcome> {
-  // "music2:": results cached before album-level covers existed are ignored.
-  return cached(`music2:${barcode}`, opts.force, async () => {
+  // "music3:": results cached with album-level covers missing, or the old "Music" category, are ignored.
+  return cached(`music3:${barcode}`, opts.force, async () => {
     try {
       const metadata = await lookupMusic(barcode, opts.signal);
       return { metadata, sources: metadata ? ['MusicBrainz'] : [], errors: [] };
@@ -110,6 +111,8 @@ export function metadataToBook(meta: BookMetadata | null, isbn13: string, isbn10
   // No source gave a language (or none knew the book): guess it from the ISBN's
   // country group, e.g. 978-90… → Dutch, 978-605… → Turkish, 978-4… → Japanese.
   if (!b.language && isbn13) b.language = guessLanguage(isbn13);
+  // "Book" for ISBNs, "CD" for music barcodes, unless the source said more (Vinyl, DVD).
+  b.category = defaultCategory(b);
   b.needs_details = !b.title;
   return b;
 }

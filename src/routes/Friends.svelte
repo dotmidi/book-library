@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { countKinds } from '../lib/categories';
   import ConfirmButton from '../components/ConfirmButton.svelte';
   import { friends } from '../lib/friends/store.svelte';
   import { shareLink } from '../lib/friends/sharing';
@@ -140,7 +141,7 @@
               <span class="fname">{t.friendLibraryName(f.name || '?')}</span>
               <span class="muted small count">
                 {#if friends.libraries[f.code]}
-                  {t.bookCount(friends.libraries[f.code].books.filter((b) => !b.wishlist).length)}
+                  {t.kindCount(countKinds(friends.libraries[f.code].books.filter((b) => !b.wishlist)))}
                 {:else if friends.libraryErrors[f.code]}
                   {t.notSharedShort}
                 {:else}
@@ -164,7 +165,7 @@
     </form>
     {#if candidate}
       <div class="candidate">
-        <p>{t.addFriendQuestion(candidate.name || '?', candidate.books.filter((b) => !b.wishlist).length)}</p>
+        <p>{t.addFriendQuestion(candidate.name || '?', t.kindCount(countKinds(candidate.books.filter((b) => !b.wishlist))))}</p>
         <div class="row">
           <button class="primary" disabled={friends.busy} onclick={confirmAdd}>{t.addFriend}</button>
           <a class="button" href="#/friends/{candidate.code}">{t.view}</a>

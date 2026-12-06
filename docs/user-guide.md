@@ -68,8 +68,14 @@ If you scan a book that's already in your library, the app says so. Tap **Add an
 ### CDs and vinyl
 
 Scan the barcode on a CD or record the same way. It's looked up in MusicBrainz, a free music database, and gets the
-category **CD** or **Vinyl**. If a barcode isn't a book, CD or record the app knows (single comic issues, for example),
+category **CD** (or **Vinyl** when MusicBrainz says so). Books get the category **Book** automatically; you can change
+it to Manga, Novel and so on. If a barcode isn't a book, CD or record the app knows (single comic issues, for example),
 the app says so.
+
+### Magazines
+
+Magazines have a barcode starting with 977. No free database knows them, so scanning one opens the form with the
+category **Magazine**: type the title (and issue) and save.
 
 ### Wishlist: books you want but haven't bought
 
@@ -78,10 +84,10 @@ your library. When you buy one, open it and tap **Bought it**. Scanning it again
 
 ## 4. Your library
 
-- **Library** has two shelves at the top: **My books** and **Wishlist**. Search by title, author or ISBN.
+- **Library** has two shelves at the top: **Collection** (books, CDs and vinyl you own) and **Wishlist**. Search by title, author or ISBN.
 - **Filters:**
   - **location** (with country flags); "No location set" finds books you still need to sort
-  - **category** (Novel, Manga, Comic, Artbook, CD, Vinyl…)
+  - **category** (Book, Novel, Manga, Comic, Artbook, Magazine, CD, Vinyl…)
   - **tag**
 - **Sorting:** recently added, title, author or year. Switch between **Covers** and **List**.
 - **Location** can be a country (picked from the list; its flag shows on the book's page, e.g. 🇹🇷 Turkey) or anything else ("Living room").
@@ -90,7 +96,7 @@ your library. When you buy one, open it and tap **Bought it**. Scanning it again
   2. Then set the location or category, add or remove a tag, move them to or from the wishlist, or delete them.
 - Tap a book to see its details, **Edit** it, or **Delete** it.
 - **Lending:** on a book's page, tap **Lend this book** and type who has it. When it comes back, tap **It's back**.
-- **Stats** shows how many books you own, by language, location and category, and how many you added each month.
+- **Stats** shows how many books, CDs and so on you own, by language, location and category, and how many you added each month.
 - **Volumes:** manga and series volumes are written as "Title, Vol. 2", so they sort together.
 
 ## Friends
