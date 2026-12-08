@@ -55,6 +55,8 @@ class ScanSession {
   autoSave = $state(readFlag(AUTO_KEY));
   /** New items go to the wishlist instead of the library. */
   wishlistMode = $state(readFlag(WISH_KEY));
+  /** Filled in by a title search ("Add by hand", a result without an ISBN) for the next new-book form. */
+  prefill: Book | null = null;
   private nextKey = 1;
 
   setAutoSave(on: boolean) {

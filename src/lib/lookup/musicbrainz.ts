@@ -9,7 +9,8 @@ import { barcodeVariants } from '../barcode';
 import { extractYear } from './provider';
 import { Throttle } from './throttle';
 
-const throttle = new Throttle(1100);
+/** MusicBrainz asks for at most one request per second; shared by every MusicBrainz call. */
+export const musicbrainzThrottle = new Throttle(1100);
 
 interface MBRelease {
   id: string;
@@ -60,7 +61,7 @@ export async function lookupMusic(barcode: string, signal?: AbortSignal): Promis
     .map((b) => `barcode:${b}`)
     .join(' OR ');
   const url = `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=5`;
-  const res = await throttle.fetch(url, { headers: { Accept: 'application/json' } }, signal);
+  const res = await musicbrainzThrottle.fetch(url, { headers: { Accept: 'application/json' } }, signal);
   if (res.status === 404) return null;
   const json = (await res.json()) as { releases?: MBRelease[] };
   return mapMusicBrainz(barcode, json.releases);

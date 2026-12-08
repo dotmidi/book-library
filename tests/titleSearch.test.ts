@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, type TitleResult } from '../src/lib/lookup/findByTitle';
+
+const r = (over: Partial<TitleResult>): TitleResult => ({
+  key: over.isbn13 || over.barcode || Math.random().toString(),
+  source: 'google',
+  title: '',
+  subtitle: '',
+  authors: [],
+  year: null,
+  language: '',
+  publisher: '',
+  cover_url: '',
+  isbn13: '',
+  isbn10: '',
+  barcode: '',
+  category: '',
+  rank: 0,
+  ...over,
+});
+
+describe('title search input', () => {
+  it('tells words from codes', () => {
+    expect(looksLikeCode('978-1-974-72051-4')).toBe(true);
+    expect(looksLikeCode('197472051X')).toBe(true);
+    expect(looksLikeCode('1984')).toBe(true); // a number: looked up first, "Search as a title" offered when it isn't an ISBN
+    expect(looksLikeCode('Call of the Night')).toBe(false);
+    expect(looksLikeCode('結束バンド')).toBe(false);
+  });
+});
+
+describe('mapping the sources', () => {
+  it('Google: ISBNs, year, language name, https cover', () => {
+    const [g] = mapGoogle([
+      { volumeInfo: { title: 'Call of the Night, Vol. 1', authors: ['Kotoyama'], publishedDate: '2021-04-13', language: 'en', imageLinks: { thumbnail: 'http://books.google.com/x&edge=curl' }, industryIdentifiers: [{ type: 'ISBN_13', identifier: '9781974720514' }] } },
+    ]);
+    expect(g).toMatchObject({ source: 'google', isbn13: '9781974720514', year: 2021, language: 'English', cover_url: 'https://books.google.com/x', key: '9781974720514' });
+  });
+
+  it("Open Library: the matching edition's own ISBN, not one from the work's list", () => {
+    const [o] = mapOpenLibrary([
+      {
+        key: '/works/OL1W',
+        title: 'Call of the Night, Vol. 1',
+        author_name: ['Kotoyama'],
+        first_publish_year: 2020,
+        editions: { docs: [{ title: 'Call of the Night, Vol. 1', isbn: ['1974720519', '9781974720514'], language: ['eng'], publish_date: ['Apr 13, 2021'], cover_i: 12039964 }] },
+      },
+    ]);
+    expect(o).toMatchObject({ isbn13: '9781974720514', isbn10: '1974720519', year: 2021, language: 'English', cover_url: 'https://covers.openlibrary.org/b/id/12039964-M.jpg' });
+    const [noEdition] = mapOpenLibrary([{ key: '/works/OL2W', title: 'Untraceable', first_publish_year: 1999 }]);
+    expect(noEdition).toMatchObject({ isbn13: '', key: 'openlibrary:/works/OL2W', year: 1999 });
+  });
+
+  it('MusicBrainz: barcode, artist, CD category, release-group cover', () => {
+    const [m] = mapMusicBrainzSearch([
+      { id: 'r1', title: '結束バンド', date: '2022-12-28', barcode: '4534530140937', 'artist-credit': [{ name: '結束バンド' }], 'release-group': { id: 'g1' }, 'text-representation': { language: 'jpn' }, media: [{ format: 'CD' }] },
+    ]);
+    expect(m).toMatchObject({ source: 'musicbrainz', barcode: '4534530140937', authors: ['結束バンド'], year: 2022, category: 'CD', language: 'Japanese', cover_url: 'https://coverartarchive.org/release-group/g1/front-250' });
+  });
+});
+
+describe('merging', () => {
+  it('scores the typed words against title and author', () => {
+    const night = r({ title: 'Call of the Night, Vol. 1', authors: ['Kotoyama'] });
+    const shift = r({ title: 'Night Shift', authors: ['Stephen King'] });
+    expect(matchScore('call of the night', night)).toBeGreaterThan(matchScore('call of the night', shift));
+    expect(matchScore('kotoyama night', night)).toBeGreaterThan(0.7);
+    expect(matchScore('結束バンド', r({ title: '結束バンド' }))).toBe(1);
+  });
+
+  it('puts English books first among good matches, without lifting poor matches', () => {
+    const pt = r({ title: '1984', language: 'Portuguese', authors: ['George Orwell'], isbn13: '1' });
+    const en = r({ title: '1984', language: 'English', authors: ['George Orwell'], isbn13: '2', rank: 3 });
+    const unknown = r({ title: '1984', language: '', isbn13: '3', rank: 1 });
+    const cd = r({ source: 'musicbrainz', title: '1984', language: 'Italian', barcode: '8033954530000', rank: 0 });
+    const halfEnglish = r({ title: 'Orwell: a life after 1984', language: 'English', isbn13: '4' });
+    const out = mergeResults('1984', [[pt, en, unknown, halfEnglish], [cd]]).map((x) => x.key);
+    expect(out.indexOf('2')).toBeLessThan(out.indexOf('3'));
+    expect(out.indexOf('3')).toBeLessThan(out.indexOf('1'));
+    expect(out.indexOf('2')).toBeLessThan(out.indexOf('8033954530000')); // equal match: the book before the CD
+    expect(out.indexOf('1')).toBeLessThan(out.indexOf('4')); // an exact title in Portuguese beats a poor English match
+  });
+
+  it("drops duplicates (Google's copy wins and borrows a missing cover), best match first", () => {
+    const google = [r({ source: 'google', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', rank: 1 }), r({ source: 'google', isbn13: '9780000000001', title: 'Night Shift', rank: 0 })];
+    const ol = [r({ source: 'openlibrary', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', cover_url: 'https://ol/cover.jpg', rank: 0 })];
+    const mb = [r({ source: 'musicbrainz', barcode: '4534530140937', title: 'Night Call', rank: 0 })];
+    const out = mergeResults('call of the night', [google, ol, mb]);
+    expect(out.map((x) => x.title)).toEqual(['Call of the Night, Vol. 1', 'Night Call', 'Night Shift']);
+    expect(out[0]).toMatchObject({ source: 'google', cover_url: 'https://ol/cover.jpg' });
+    expect(out.length).toBe(3);
+  });
+});

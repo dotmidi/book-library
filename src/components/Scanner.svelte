@@ -69,11 +69,22 @@
 </script>
 
 <div class="scanner">
-  <div class="viewport" class:hidden={!active} class:flash>
+  <!-- Always the same box, camera on or off, so nothing moves when it starts. -->
+  <div class="viewport" class:idle={!active} class:flash>
     <!-- svelte-ignore a11y_media_has_caption -->
     <video bind:this={video} playsinline muted autoplay></video>
-    <div class="frame" aria-hidden="true"></div>
+    {#if active}<div class="frame" aria-hidden="true"></div>{/if}
     {#if starting}<div class="overlay">…</div>{/if}
+    {#if !active && !starting}
+      <div class="start">
+        <button class="primary big" onclick={() => start()}>
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"
+            ><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg
+          >
+          {t.startCamera}
+        </button>
+      </div>
+    {/if}
   </div>
 
   {#if active}
@@ -90,13 +101,6 @@
         </select>
       {/if}
     </div>
-  {:else}
-    <button class="primary wide big" onclick={() => start()} disabled={starting}>
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"
-        ><path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg
-      >
-      {t.startCamera}
-    </button>
   {/if}
   {#if error}<p class="error-text" role="alert">{error}</p>{/if}
 </div>
@@ -112,8 +116,17 @@
     background: #000;
     transition: box-shadow 0.15s;
   }
-  .viewport.hidden {
-    display: none;
+  .viewport.idle {
+    background: var(--surface-2);
+  }
+  .viewport.idle video {
+    visibility: hidden;
+  }
+  .start {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
   }
   .viewport.flash {
     box-shadow: 0 0 0 4px var(--ok);

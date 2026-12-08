@@ -7,6 +7,7 @@
   import { t } from '../lib/strings';
   import { toast } from '../lib/toast.svelte';
   import { emptyBook, type Book } from '../lib/types';
+  import { scanSession } from '../lib/scan/session.svelte';
 
   let { id = '', isbn = '' }: { id?: string; isbn?: string } = $props();
 
@@ -18,7 +19,10 @@
       : id
         ? undefined
         : (() => {
-            const b = emptyBook();
+            // A title search may have filled in what it knows; wishlist mode from the Add page carries over.
+            const b = scanSession.prefill ?? emptyBook();
+            scanSession.prefill = null;
+            b.wishlist = scanSession.wishlistMode;
             const p = parseIsbn(isbn);
             if (p.ok) {
               b.isbn13 = p.value.isbn13;
