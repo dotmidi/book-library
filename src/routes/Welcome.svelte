@@ -7,8 +7,9 @@
 <div class="welcome">
   <div class="inner">
     <img class="logo" src="./icon-192.png" alt="" width="88" height="88" />
+    <h1>{t.appName}</h1>
     <!-- One line per phrase: "Your collection," / "in your own Google Sheet". -->
-    <h1>{#each t.welcomeTitle.split(/(?<=,)\s+/) as line}<span class="line">{line}</span>{/each}</h1>
+    <p class="tagline">{#each t.welcomeTitle.split(/(?<=,)\s+/) as line}<span class="line">{line}</span>{/each}</p>
 
     {#if !config.clientId}
       <p class="card notice">{t.notConfigured}</p>
@@ -62,9 +63,14 @@
     box-shadow: var(--shadow);
   }
   h1 {
-    font-size: 1.7rem;
-    line-height: 1.25;
-    text-wrap: balance;
+    font-size: 2rem;
+    line-height: 1.2;
+    margin: 0 0 var(--s2);
+  }
+  .tagline {
+    font-size: 1.05rem;
+    line-height: 1.4;
+    color: var(--muted);
     margin: 0 auto 2.5rem;
   }
   .line {

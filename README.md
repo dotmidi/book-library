@@ -1,7 +1,11 @@
-# Book Library
+# Shelfkeeper
 
-A personal book library web app that uses **each user's own Google Sheet as its database**. Scan a barcode with your
-phone, laptop webcam or a USB scanner; the book is looked up and saved to a spreadsheet in your Google Drive.
+A web app for your collection of books, manga, CDs and records that uses **each user's own Google Sheet as its
+database**. Scan a barcode with your phone, laptop webcam or a USB scanner, or search by title; the item is looked up
+and saved to a spreadsheet in your Google Drive.
+
+(The app was called *Book Library* until December 2026. The repository name and the web address still use
+`book-library`, so installed apps and friends' share links keep working.)
 
 - **Live app:** <https://dotmidi.github.io/book-library/>
 - **For users:** [docs/user-guide.md](docs/user-guide.md)
@@ -14,16 +18,18 @@ and nobody else ever has a copy.
 
 ```
 Browser (installable PWA, static files on GitHub Pages)
- ├─ ui/        Svelte 5: Library · Add/Scan · Book · Edit · Stats · More · Import   (src/routes, src/components)
+ ├─ ui/        Svelte 5: Library · Add (type/search, camera) · Series pick · Book · Edit · Stats · Friends · More · Import
+ │             (src/routes, src/components)
  ├─ auth/      Google Identity Services token model; full-page redirect on iPhone Home Screen
  ├─ store/     books in memory + IndexedDB cache + outbox of unsaved changes
  ├─ sheets/    schema, column resolution, row ⇄ book mapping, batched writes
- ├─ lookup/    region-aware chain: openBD · NDL · BnF · Open Library · Google Books · Crossref → manual form;
- │             MusicBrainz for CD/vinyl barcodes; title search for imports without ISBN
+ ├─ lookup/    region-aware ISBN chain: openBD · NDL · BnF · Open Library · Google Books · Crossref → manual form;
+ │             MusicBrainz for CD/vinyl barcodes; title search (Google Books · Open Library · MusicBrainz) grouped by
+ │             series; series facts (AniList, Google Books, Open Library); cover search (Amazon, Google Books)
  ├─ friends/   opt-in sharing (Drive "anyone with link") + reading friends' sheets with the API key
- └─ scan/      camera (BarcodeDetector / zxing-wasm), feedback, scan session
+ └─ scan/      camera (BarcodeDetector / zxing-wasm), feedback, scan session, title search state
         │                    │                              │
-   Google OAuth      Sheets API + Drive API         openlibrary.org · Google Books
+   Google OAuth      Sheets API + Drive API         the catalogues above (all CORS, no proxy)
 ```
 
 ### Google permissions
@@ -32,13 +38,14 @@ Only two **non-sensitive** scopes, so Google verification isn't needed:
 
 | Scope | Used for |
 |---|---|
-| `drive.file` | create and use the one "Book Library" spreadsheet (no access to anything else) |
+| `drive.file` | create and use the one "Shelfkeeper" spreadsheet (no access to anything else) |
 | `drive.appdata` | `config.json` in the hidden app-data folder, holding the spreadsheet ID |
 
 **Finding the sheet on any device:**
 1. Read `config.json` from appdata.
 2. If it's missing, search Drive for files this app created with the `appProperties.bookLibrary=1` marker.
-   `drive.file` sees files the same OAuth client created on any device.
+   `drive.file` sees files the same OAuth client created on any device. (The marker keeps its old name, so sheets
+   created as "Book Library" are still found; the sheet's title doesn't matter.)
 3. Only if both come up empty, create a new sheet.
 
 So a second device never creates a duplicate.
@@ -56,9 +63,11 @@ So a second device never creates a duplicate.
 ### The sheet
 
 **Tab `Books`**, frozen header row:
-`id, isbn13, isbn10, barcode, title, subtitle, authors, publisher, year, pages, language, cover_url, cover_preview, location, tags, category, notes, copies, lent_to, lent_since, date_added, needs_details, wishlist`
+`id, isbn13, isbn10, barcode, title, subtitle, title_en, authors, publisher, year, pages, language, cover_url, cover_preview, location, tags, category, notes, copies, lent_to, lent_since, date_added, needs_details, wishlist`
 
-**Schema version 2** (Nov 2026) added `barcode`, `category` and `wishlist`. Older sheets get these columns appended automatically, without a warning, and `_meta.schema_version` is bumped. Hidden tab `_friends` (code, name, added) holds your friend list; `_meta.display_name` is the name friends see.
+**Schema version 3.** Version 2 added `barcode`, `category` and `wishlist`; version 3 added `title_en` (both Nov
+2026). Older sheets get missing columns appended automatically, without a warning, and `_meta.schema_version` is
+bumped. Hidden tab `_friends` (code, name, added) holds your friend list; `_meta.display_name` is the name friends see.
 
 | Column | Format |
 |---|---|
@@ -67,7 +76,8 @@ So a second device never creates a duplicate.
 | `language` | readable English name ("Dutch") |
 | `lent_to` | a name means the book is lent out; empty means it is at home |
 | `barcode` | EAN-13/UPC-A of a non-book item (CD, vinyl); empty for books |
-| `category` | Novel, Manga, Comic, Artbook, Non-fiction, CD, Vinyl, Other, or any text |
+| `title_en` | optional English title for a book in another language, typed by the user (never machine-translated) |
+| `category` | filled in automatically when empty: Book (ISBN or added by hand), Magazine (977 barcode), CD (other barcodes; MusicBrainz may say Vinyl, Cassette or DVD). Can be changed to Novel, Manga, Comic, Artbook, Non-fiction, Children's, Poetry, Other, or any text |
 | `wishlist` | checkbox: on the wishlist, not owned yet (excluded from stats) |
 | `location` | free text; if it names a country (Turkey, Türkiye, Nederland…) the app shows its flag |
 | title volumes | normalised to "Title, Vol. 2" (`src/lib/volume.ts`) |
@@ -121,6 +131,11 @@ Dutch, 978-605/975/9944 Turkish, 978-89/979-11 Korean, …). The app uses that t
 | Crossref | all, **last resort** | JSON | academic / museum / art books; only asked when nothing else found the book |
 | MusicBrainz + Cover Art Archive | non-book barcodes (CD, vinyl) | JSON | 1 request/s; category from the medium format |
 | Open Library / Google Books search | CSV rows without ISBN | JSON | title + author; only clear matches (≥80% title words, author overlap) |
+| Google Books · Open Library · MusicBrainz search | title search on the Add page | JSON | one request per source per page (Google: no retries, skipped for the day once its shared quota is used up); merged, duplicates dropped by ISBN/barcode, English first (`findByTitle.ts`) |
+| AniList GraphQL | series pages and the book page's series shelf | JSON | finished or not and the total number of volumes; 30 requests/min |
+| Google Books | series volumes | JSON | ISBNs, covers and release dates of each volume in your language (`seriesInfo.ts`) |
+| Open Library works/series | novel series ("Harry Potter") | JSON | books without a volume number in the title (`bookSeries.ts`, `seriesVolumes.ts`) |
+| Amazon images · Google Books | covers for anything without one | JPEG / JSON | Amazon by ISBN-10 (a 1×1 pixel image means none), then another edition on Google Books (`covers.ts`) |
 
 Comic single issues are not supported: they have UPC barcodes shared by every issue of a series, and no free database
 identifies them.
@@ -134,6 +149,17 @@ identifies them.
   - Library of Congress: behind a bot check.
   - DNB (German national library): refuses browser requests.
   - Wikidata: too sparse, and needs hyphenated ISBNs.
+
+### Title search and series
+
+- Words typed on the Add page (anything that isn't a valid ISBN or barcode) search by title, only on Enter / Look up.
+- Results are grouped (`seriesResults.ts`): one row per series per language. Manga and comics are recognised by the
+  volume number in titles (`parseVolume` in `src/lib/series.ts`: "Vol. 4", "tome", "T03", "2. Cilt", "3巻"); novels by
+  Open Library's `series_key`. Editions of a series without a volume number are dropped; a series named exactly like
+  the query comes first.
+- A series row opens `#/add/series`: every volume from AniList's total, Google Books and the search itself (or Open
+  Library's list for novels). Volumes you own in any edition are marked; ticked volumes are saved straight away with an
+  Undo toast, and the rest of their details are filled in from the ISBN in the background.
 
 ### Friends (opt-in sharing)
 
@@ -230,8 +256,10 @@ src/
   lib/google/               fetch wrappers for Drive & Sheets
   lib/auth/google.ts        sign-in, token storage, redirect flow
   lib/store/                app state, IndexedDB, outbox coalescing
-  lib/lookup/               providers, throttle, fallback chain
-  lib/scan/                 camera scanner, beep, scan session
+  lib/lookup/               ISBN providers, throttle, fallback chain, title search, series, covers
+  lib/series.ts             volume numbers in titles, grouping your books by series
+  lib/scan/                 camera scanner, beep, scan session, title search state
+  lib/strings.ts            every piece of text the app shows
   routes/, components/      UI
 public/privacy.html         privacy policy (linked from the consent screen)
 tests/                      Vitest unit tests

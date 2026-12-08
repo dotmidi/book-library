@@ -1,7 +1,7 @@
 import type { BookField } from '../types';
 
 export const SCHEMA_VERSION = 3;
-export const SPREADSHEET_TITLE = 'Book Library';
+export const SPREADSHEET_TITLE = 'Shelfkeeper';
 export const BOOKS_TAB = 'Books';
 export const META_TAB = '_meta';
 export const FRIENDS_TAB = '_friends';

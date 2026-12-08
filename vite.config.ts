@@ -23,9 +23,9 @@ export default defineConfig({
       injectRegister: 'auto',
       includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'privacy.html'],
       manifest: {
-        name: 'Book Library',
-        short_name: 'Books',
-        description: 'Your personal book library, stored in your own Google Sheet.',
+        name: 'Shelfkeeper',
+        short_name: 'Shelfkeeper',
+        description: 'Your collection of books, manga, CDs and records, in your own Google Sheet.',
         lang: 'en',
         display: 'standalone',
         orientation: 'portrait',

@@ -73,7 +73,7 @@ export async function checkFile(id: string): Promise<{ id: string; name: string 
   }
 }
 
-/** Create the empty "Book Library" spreadsheet, tagged so we can find it again. */
+/** Create the empty "Shelfkeeper" spreadsheet, tagged so we can find it again. */
 export async function createSpreadsheetFile(): Promise<string> {
   const f = await gapi<{ id: string }>(`${DRIVE}/files?fields=id`, {
     method: 'POST',

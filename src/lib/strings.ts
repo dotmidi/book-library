@@ -3,7 +3,7 @@
  * (e.g. strings.nl.ts), translate the values, and pick it based on navigator.language.
  */
 export const t = {
-  appName: 'Book Library',
+  appName: 'Shelfkeeper',
 
   // navigation
   navLibrary: 'Library',
@@ -29,7 +29,7 @@ export const t = {
   saving: 'Saving…',
   pendingChanges: (n: number) => `${n} ${n === 1 ? 'change' : 'changes'} not saved yet`,
   tryAgain: 'Try again',
-  sheetCreated: 'Your library sheet “Book Library” has been created in your Google Drive.',
+  sheetCreated: 'Your library sheet “Shelfkeeper” has been created in your Google Drive.',
   warningsTitle: 'Some rows in your sheet need attention',
   dismiss: 'Dismiss',
 

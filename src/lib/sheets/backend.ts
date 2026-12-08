@@ -147,7 +147,7 @@ function metaRequests(appUrl: string, booksSheetId: number, metaSheetId = META_S
       updateCells: {
         start: { sheetId: metaSheetId, rowIndex: 0, columnIndex: 0 },
         rows: [
-          { values: [{ userEnteredValue: { stringValue: "⚠ Used by the Book Library app. Please don't edit this tab." } }] },
+          { values: [{ userEnteredValue: { stringValue: "⚠ Used by the Shelfkeeper app. Please don't edit this tab." } }] },
           { values: [] },
           row('schema_version', SCHEMA_VERSION),
           row('created_at', new Date().toISOString()),
@@ -160,13 +160,13 @@ function metaRequests(appUrl: string, booksSheetId: number, metaSheetId = META_S
     sheetTagRequest(metaSheetId, 'meta'),
     {
       addProtectedRange: {
-        protectedRange: { range: { sheetId: metaSheetId }, warningOnly: true, description: 'Used by the Book Library app' },
+        protectedRange: { range: { sheetId: metaSheetId }, warningOnly: true, description: 'Used by the Shelfkeeper app' },
       },
     },
   ];
 }
 
-/** Turn a fresh spreadsheet into the Book Library layout. Returns the Books sheetId. */
+/** Turn a fresh spreadsheet into the Shelfkeeper layout. Returns the Books sheetId. */
 export async function setupNewSpreadsheet(spreadsheetId: string): Promise<number> {
   const { sheets } = await getSheets(spreadsheetId);
   const first = sheets[0].properties;

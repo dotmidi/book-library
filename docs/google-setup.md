@@ -20,7 +20,7 @@ You will need:
 1. Go to <https://console.cloud.google.com/>.
 2. Accept the terms of service if this is your first time.
 3. Click the project picker at the top → **New project**.
-4. Name it `Book Library`. Leave "Location" as *No organization*. Click **Create**.
+4. Name it `Shelfkeeper`. Leave "Location" as *No organization*. Click **Create**.
 5. Make sure the new project is selected in the project picker.
 
 ## 2. Enable the APIs
@@ -36,7 +36,7 @@ Go to **APIs & Services → Library** and enable each of these (search, open, cl
 Open **APIs & Services → OAuth consent screen**. The first time, this shows **Get started**.
 
 1. **App information**
-   - App name: `Book Library`
+   - App name: `Shelfkeeper`
    - User support email: your email
 2. **Audience**: choose **External**.
 3. **Contact information**: your email.
@@ -46,7 +46,11 @@ Then fill in the remaining pages in the left menu:
 
 ### Branding
 
-- App name: `Book Library`
+> **Already set up under the old name?** The app was called *Book Library* until December 2026. Only the **App name**
+> here is shown to people (on Google's sign-in and permissions pages), so change it to `Shelfkeeper` and **Save**. The
+> project and client names are only visible to you and can stay as they are.
+
+- App name: `Shelfkeeper`
 - User support email: your email
 - **App logo: leave empty.** Uploading a logo triggers Google's brand verification, which we want to avoid.
 - Application home page: `https://dotmidi.github.io/book-library/`
@@ -84,7 +88,7 @@ warning.
 **Google Auth Platform → Clients → Create client**:
 
 1. Application type: **Web application**
-2. Name: `Book Library web`
+2. Name: `Shelfkeeper web`
 3. **Authorized JavaScript origins**: add
    - `https://dotmidi.github.io`
    - `http://localhost:5173` (for local development)
