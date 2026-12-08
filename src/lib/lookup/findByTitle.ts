@@ -35,7 +35,13 @@ export interface TitleResult {
   category: string;
   /** Position in its own source's results (0 = that source's best). */
   rank: number;
+  /** Open Library's series for this book ("Harry Potter", position 2), when it records one. */
+  olSeries?: { key: string; name: string; position: number };
 }
+
+/** "HERO," → "HERO": some records end a name with list punctuation. */
+const cleanAuthors = (names: string[] | undefined): string[] =>
+  (names ?? []).map((n) => n.replace(/[\s,;:]+$/, '').trim()).filter(Boolean);
 
 // ---------- Google Books ----------
 
@@ -61,7 +67,7 @@ export function mapGoogle(items: GBItem[] | undefined, offset = 0): TitleResult[
       source: 'google' as const,
       title: v.title ?? '',
       subtitle: v.subtitle ?? '',
-      authors: v.authors ?? [],
+      authors: cleanAuthors(v.authors),
       year: extractYear(v.publishedDate),
       language: v.language ? languageName(v.language) : '',
       publisher: v.publisher ?? '',
@@ -129,6 +135,17 @@ interface OLDoc {
   first_publish_year?: number;
   cover_i?: number;
   editions?: { docs?: OLEdition[] };
+  series_key?: string[];
+  series_name?: string[];
+  series_position?: string[];
+}
+
+/** The first series Open Library lists with a whole-number position ("1-7" box sets don't count). */
+function olSeriesOf(d: OLDoc): TitleResult['olSeries'] {
+  const key = d.series_key?.[0];
+  const name = d.series_name?.[0];
+  const position = Number(d.series_position?.[0]);
+  return key && name && Number.isInteger(position) && position >= 1 ? { key, name, position } : undefined;
 }
 
 /** Open Library: the best-matching edition's own ISBN, never one picked from the work's list of every edition. */
@@ -143,7 +160,7 @@ export function mapOpenLibrary(docs: OLDoc[] | undefined, offset = 0): TitleResu
       source: 'openlibrary' as const,
       title: ed?.title || d.title || '',
       subtitle: d.subtitle ?? '',
-      authors: d.author_name ?? [],
+      authors: cleanAuthors(d.author_name),
       year: extractYear(ed?.publish_date?.[0]) ?? d.first_publish_year ?? null,
       language: ed?.language?.length === 1 ? languageName(ed.language[0]) : '',
       publisher: ed?.publisher?.[0] ?? '',
@@ -153,11 +170,12 @@ export function mapOpenLibrary(docs: OLDoc[] | undefined, offset = 0): TitleResu
       barcode: '',
       category: '',
       rank: offset + i,
+      olSeries: olSeriesOf(d),
     };
   });
 }
 
-const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publish_date,editions.publisher,editions.cover_i';
+const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,series_key,series_name,series_position,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publish_date,editions.publisher,editions.cover_i';
 
 async function searchOpenLibrary(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
   const p = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), fields: OL_FIELDS });
@@ -187,7 +205,7 @@ export function mapMusicBrainzSearch(releases: MBRelease[] | undefined, offset =
     subtitle: '',
     authors: (r['artist-credit'] ?? []).map((a) => a.name ?? '').filter(Boolean),
     year: extractYear(r.date),
-    language: r['text-representation']?.language ? languageName(r['text-representation'].language) : '',
+    language: r['text-representation']?.language && r['text-representation'].language !== 'zxx' ? languageName(r['text-representation'].language) : '',
     publisher: '',
     cover_url: r['release-group']?.id
       ? `https://coverartarchive.org/release-group/${r['release-group'].id}/front-250`

@@ -2,6 +2,7 @@
   import { router } from './lib/router.svelte';
   import { library } from './lib/store/library.svelte';
   import { toast } from './lib/toast.svelte';
+  import { titleSearch } from './lib/scan/titleSearch.svelte';
   import { t } from './lib/strings';
   import StatusBanner from './components/StatusBanner.svelte';
   import Welcome from './routes/Welcome.svelte';
@@ -9,6 +10,7 @@
   import Add from './routes/Add.svelte';
   import BookView from './routes/BookView.svelte';
   import EditBook from './routes/EditBook.svelte';
+  import SeriesPick from './routes/SeriesPick.svelte';
   import Stats from './routes/Stats.svelte';
   import More from './routes/More.svelte';
   import Import from './routes/Import.svelte';
@@ -26,7 +28,7 @@
   const activeTab = $derived(
     route.name === 'book' || route.name === 'edit' || route.name === 'library'
       ? 'library'
-      : route.name === 'new'
+      : route.name === 'new' || route.name === 'series'
         ? 'add'
         : route.name === 'import'
           ? 'more'
@@ -34,6 +36,12 @@
             ? 'friends'
             : route.name,
   );
+
+  // Leaving the Add tab ends a title search: coming back shows an empty field, so no old results.
+  // (A series page or the add-by-hand form opened from the results is still the Add tab.)
+  $effect(() => {
+    if (activeTab !== 'add' && titleSearch.open) titleSearch.close();
+  });
 </script>
 
 {#if library.phase === 'starting'}
@@ -60,6 +68,8 @@
       <LibraryPage />
     {:else if route.name === 'add'}
       <Add />
+    {:else if route.name === 'series'}
+      <SeriesPick />
     {:else if route.name === 'book'}
       {#key route.params.id}<BookView id={route.params.id} />{/key}
     {:else if route.name === 'edit'}
@@ -94,7 +104,10 @@
 {/if}
 
 {#if toast.message}
-  <div class="toast" role="status">{toast.message}</div>
+  <div class="toast" role="status">
+    {toast.message}
+    {#if toast.action}<button class="toast-action" onclick={() => toast.act()}>{toast.action.label}</button>{/if}
+  </div>
 {/if}
 
 <style>

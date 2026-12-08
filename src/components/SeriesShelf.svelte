@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dots from './Dots.svelte';
   import Cover from './Cover.svelte';
   import { library } from '../lib/store/library.svelte';
   import { isNovel, seriesKey, seriesOf } from '../lib/series';
@@ -155,7 +156,7 @@
 {#if visible}
   <section class="series">
     <div class="head">
-      <h2>{useOpenLibrary ? olSeries?.name : group?.name}</h2>
+      <h2 class="group-title">{useOpenLibrary ? olSeries?.name : group?.name}</h2>
       {#if candidate}
         <span class="chip" class:done={candidate.status === 'FINISHED'}>{STATUS_LABEL[candidate.status] ?? candidate.status}</span>
       {/if}
@@ -185,7 +186,7 @@
         </li>
       {/each}
       {#if loading && !facts && !useOpenLibrary}
-        <li class="vol loadingtile"><span class="muted small">{t.lookingUp}</span></li>
+        <li class="vol loadingtile"><span class="muted small"><Dots text={t.lookingUp} /></span></li>
       {/if}
     </ul>
 
@@ -196,20 +197,17 @@
 {/if}
 
 <style>
-  .series {
-    margin: 1.25rem 0;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border);
-  }
+  /* Same heading as the other groups on the book page. */
   .head {
-    margin-bottom: 0.75rem;
+    margin-bottom: var(--s2);
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: var(--s2);
     flex-wrap: wrap;
   }
   .head h2 {
     margin: 0;
+    padding-right: 0;
   }
   .chip.done {
     background: var(--ok-soft);

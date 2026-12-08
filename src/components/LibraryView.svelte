@@ -73,6 +73,17 @@
   const categories = $derived(uniqueSorted(shelfBooks.map((b) => b.category)));
   const tags = $derived(uniqueSorted(shelfBooks.flatMap((b) => b.tags)));
   const filtersOn = $derived(Boolean(query || location || category || tag));
+  let panel = $state(false);
+
+  /** Filters you've set, as removable chips under the search box. */
+  const activeFilters = $derived(
+    [
+      location && { key: 'loc', label: location === NONE ? t.noLocation : location, clear: () => (location = '') },
+      category && { key: 'cat', label: category === NONE ? t.noCategory : category, clear: () => (category = '') },
+      tag && { key: 'tag', label: tag, clear: () => (tag = '') },
+    ].filter((f): f is { key: string; label: string; clear: () => string } => !!f),
+  );
+  const activeCount = $derived(activeFilters.length);
 
   const filtered = $derived.by(() => {
     const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -151,44 +162,76 @@
       {/if}
     </div>
   {:else}
-    <div class="search">
+    <!-- Search, then Filter (location, category, tag), Sort, and the grid/list switch. -->
+    <div class="toolbar">
       <label class="visually-hidden" for="{storagePrefix}-q">{t.searchPlaceholder}</label>
       <input id="{storagePrefix}-q" type="search" bind:value={query} placeholder={t.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
+      <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => (panel = !panel)}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
+        {t.filter}
+        {#if activeCount}<span class="badge">{activeCount}</span>{/if}
+      </button>
+      <!-- Sort: an arrows icon over the phone's own picker (an invisible select on top). -->
+      <span class="tool icon sort" class:on={sort !== 'recent'}>
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+        <select bind:value={sort} aria-label={t.sortBy}>
+          <option value="recent">{t.sortRecent}</option>
+          <option value="title">{t.sortTitle}</option>
+          <option value="author">{t.sortAuthor}</option>
+          <option value="year">{t.sortYear}</option>
+        </select>
+      </span>
+      <button class="tool icon" aria-label={view === 'grid' ? t.listView : t.gridView} onclick={() => (view = view === 'grid' ? 'list' : 'grid')}>
+        {#if view === 'grid'}
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
+        {:else}
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor" /></svg>
+        {/if}
+      </button>
     </div>
 
-    <div class="filters">
-      {#if locations.length}
-        <select bind:value={location} aria-label={t.fieldLabels.location}>
-          <option value="">{t.allLocations}</option>
-          {#each locations as l}<option value={l}>{locationFlag(l) ? `${locationFlag(l)} ` : ''}{l}</option>{/each}
-          <option value={NONE}>{t.noLocation}</option>
-        </select>
-      {/if}
-      {#if categories.length}
-        <select bind:value={category} aria-label={t.fieldLabels.category}>
-          <option value="">{t.allCategories}</option>
-          {#each categories as c}<option value={c}>{c}</option>{/each}
-          <option value={NONE}>{t.noCategory}</option>
-        </select>
-      {/if}
-      {#if tags.length}
-        <select bind:value={tag} aria-label={t.fieldLabels.tags}>
-          <option value="">{t.allTags}</option>
-          {#each tags as tg}<option value={tg}>{tg}</option>{/each}
-        </select>
-      {/if}
-      <select bind:value={sort} aria-label="Sort">
-        <option value="recent">{t.sortRecent}</option>
-        <option value="title">{t.sortTitle}</option>
-        <option value="author">{t.sortAuthor}</option>
-        <option value="year">{t.sortYear}</option>
-      </select>
-      <div class="viewtoggle" role="group" aria-label="View">
-        <button class="small" class:active={view === 'grid'} aria-pressed={view === 'grid'} onclick={() => (view = 'grid')}>{t.gridView}</button>
-        <button class="small" class:active={view === 'list'} aria-pressed={view === 'list'} onclick={() => (view = 'list')}>{t.listView}</button>
+    {#if panel}
+      <ul class="list panel" id="{storagePrefix}-filters">
+        {#if locations.length}
+          <li class="list-row">
+            <label class="grow" for="{storagePrefix}-loc">{t.fieldLabels.location}</label>
+            <select id="{storagePrefix}-loc" bind:value={location}>
+              <option value="">{t.all}</option>
+              {#each locations as l}<option value={l}>{locationFlag(l) ? `${locationFlag(l)} ` : ''}{l}</option>{/each}
+              <option value={NONE}>{t.noLocation}</option>
+            </select>
+          </li>
+        {/if}
+        {#if categories.length}
+          <li class="list-row">
+            <label class="grow" for="{storagePrefix}-cat">{t.fieldLabels.category}</label>
+            <select id="{storagePrefix}-cat" bind:value={category}>
+              <option value="">{t.all}</option>
+              {#each categories as c}<option value={c}>{c}</option>{/each}
+              <option value={NONE}>{t.noCategory}</option>
+            </select>
+          </li>
+        {/if}
+        {#if tags.length}
+          <li class="list-row">
+            <label class="grow" for="{storagePrefix}-tag">{t.fieldLabels.tags}</label>
+            <select id="{storagePrefix}-tag" bind:value={tag}>
+              <option value="">{t.all}</option>
+              {#each tags as tg}<option value={tg}>{tg}</option>{/each}
+            </select>
+          </li>
+        {/if}
+      </ul>
+    {/if}
+
+    {#if activeCount}
+      <div class="chosen">
+        {#each activeFilters as f (f.key)}
+          <button class="chip remove" aria-label={t.removeFilter(f.label)} onclick={f.clear}>{f.label} <span aria-hidden="true">✕</span></button>
+        {/each}
+        {#if activeCount > 1}<button class="linkbtn" onclick={clear}>{t.clearFilters}</button>{/if}
       </div>
-      {#if filtersOn}<button class="small ghost" onclick={clear}>{t.clearFilters}</button>{/if}
-    </div>
+    {/if}
 
     <p class="muted small count-line">
       {filtersOn ? t.shownOf(t.kindCount(countKinds(filtered)), shelfBooks.length) : t.kindCount(countKinds(shelfBooks))}
@@ -235,7 +278,7 @@
           <li>
             <a
               href={bookHref(b)}
-              class="lrow"
+              class="list-row lrow"
               class:sel={selecting && selected[b.id]}
               role={selecting ? 'checkbox' : undefined}
               aria-checked={selecting ? !!selected[b.id] : undefined}
@@ -243,9 +286,9 @@
             >
               {#if selecting}<span class="check small" class:on={selected[b.id]} aria-hidden="true"></span>{/if}
               <Cover book={b} size="sm" />
-              <span class="linfo">
-                <strong>{displayTitle(b, t.untitled)}</strong>
-                <span class="muted small">{[b.authors.join(', '), b.year].filter(Boolean).join(' · ')}</span>
+              <span class="grow">
+                <span class="ltitle">{displayTitle(b, t.untitled)}</span>
+                {#if b.authors.length || b.year}<span class="sub">{[b.authors.join(', '), b.year].filter(Boolean).join(' · ')}</span>{/if}
                 <span class="badges">{@render badges(b, true)}</span>
               </span>
             </a>
@@ -283,7 +326,12 @@
     border-radius: 999px;
     padding: 3px;
   }
+  .shelves {
+    align-items: center;
+  }
   .shelves button {
+    height: 36px;
+    min-height: 36px;
     border: 0;
     background: transparent;
     min-height: 36px;
@@ -304,50 +352,96 @@
     padding: 2rem 1rem;
     margin-top: 1rem;
   }
-  .search {
-    margin: 0.6rem 0;
-  }
-  .filters {
+  .toolbar {
     display: flex;
-    gap: 0.5rem;
-    overflow-x: auto;
-    padding-bottom: 0.25rem;
-    margin-bottom: 0.4rem;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
+    gap: var(--s2);
+    margin: var(--s3) 0 var(--s2);
   }
-  .filters select {
-    width: auto;
-    min-height: 38px;
-    padding: 0.3rem 0.6rem;
-    font-size: 0.9rem;
+  .toolbar input {
+    flex: 1;
+    min-width: 0;
+  }
+  .tool {
     flex-shrink: 0;
-    max-width: 11rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 var(--s3);
   }
-  .viewtoggle {
-    display: flex;
-    flex-shrink: 0;
+  /* Looks like the other round buttons; the select on top takes the tap. */
+  .sort {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
   }
-  .viewtoggle button {
-    border-radius: 0;
-    min-height: 38px;
+  .sort select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    opacity: 0;
+    cursor: pointer;
   }
-  .viewtoggle button:first-child {
-    border-radius: 999px 0 0 999px;
+  .sort:has(select:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
   }
-  .viewtoggle button:last-child {
-    border-radius: 0 999px 999px 0;
-    border-left: 0;
+  .tool.icon {
+    width: 46px;
+    padding: 0;
+    justify-content: center;
   }
-  .viewtoggle .active {
+  .tool.on {
     background: var(--primary-soft);
     color: var(--primary);
+    border-color: transparent;
   }
-  .filters .ghost {
-    flex-shrink: 0;
+  .badge {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--primary);
+    color: var(--primary-ink);
+    font-size: 0.75rem;
+    display: inline-grid;
+    place-items: center;
+  }
+  .panel {
+    margin-bottom: var(--s2);
+  }
+  .panel label {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 500;
+  }
+  .panel select {
+    width: 55%;
+    min-height: 38px;
+    padding: 0.3rem 0.6rem;
+  }
+  .chosen {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--s2);
+    margin-bottom: var(--s2);
+  }
+  button.chip.remove {
+    min-height: 32px;
+    border: 0;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-weight: 600;
   }
   .count-line {
-    margin: 0 0 0.8rem;
+    margin: var(--s2) 0 var(--s3);
   }
   .linkbtn {
     border: 0;
@@ -410,8 +504,8 @@
   }
   /* List view: a smaller circle over the corner of the small cover. */
   .check.small {
-    top: calc(0.6rem - 6px);
-    left: 30px;
+    top: calc(var(--s3) - 6px);
+    left: calc(var(--s4) + 30px);
     right: auto;
     width: 22px;
     height: 22px;
@@ -452,25 +546,15 @@
     text-overflow: ellipsis;
     display: inline-block;
   }
-  .list li + li {
-    border-top: 1px solid var(--border);
-  }
   .lrow {
-    display: flex;
-    gap: 0.8rem;
-    padding: 0.6rem 0;
-    color: inherit;
-    text-decoration: none;
-    align-items: center;
     position: relative;
   }
-  .linfo {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
+  .lrow.sel {
+    outline-offset: -3px;
+    border-radius: 0;
   }
-  .linfo strong {
+  .ltitle {
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
   .page.with-bar {

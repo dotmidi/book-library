@@ -14,6 +14,7 @@
     disabled = false,
     skip = false,
     ariaLabel,
+    block = false,
   }: {
     label: string;
     confirmLabel: string;
@@ -24,6 +25,8 @@
     /** Run straight away, no second tap (e.g. nothing would be lost). */
     skip?: boolean;
     ariaLabel?: string;
+    /** Fill the width (a row in a grouped list). */
+    block?: boolean;
   } = $props();
 
   let armed = $state(false);
@@ -48,7 +51,7 @@
   $effect(() => () => clearTimeout(timer));
 </script>
 
-<span class="confirm">
+<span class="confirm" class:block>
   <button class={cls} class:armed {disabled} aria-label={armed ? confirmLabel : ariaLabel} onclick={click}>
     {armed ? confirmLabel : label}
   </button>
@@ -61,6 +64,14 @@
     flex-direction: column;
     align-items: flex-start;
     gap: 0.35rem;
+  }
+  .confirm.block {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+  }
+  .confirm.block .note {
+    padding: 0 var(--s4) var(--s3);
   }
   .note {
     font-size: 0.85rem;

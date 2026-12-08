@@ -82,7 +82,7 @@
   const doneCount = $derived(scanSession.cards.filter((c) => c.state === 'saved' || c.state === 'copyAdded').length);
 </script>
 
-<div class="page add">
+<div class="page add narrow">
   <div class="left">
     <h1>{t.addTitle}</h1>
 
@@ -123,27 +123,42 @@
       <Scanner onscan={(isbn) => scanSession.submit(isbn, 'camera')} />
     {/if}
 
-    <div class="options">
-      <label class="toggle">
-        <input type="checkbox" checked={scanSession.wishlistMode} onchange={(e) => scanSession.setWishlistMode(e.currentTarget.checked)} />
-        <span>{t.addToWishlistMode}</span>
-      </label>
-      <label class="toggle">
-        <input type="checkbox" checked={scanSession.autoSave} onchange={(e) => scanSession.setAutoSave(e.currentTarget.checked)} />
-        <span>{t.autoSave}</span>
-      </label>
-    </div>
-    {#if scanSession.wishlistMode}<p class="wishnote small">{t.wishlistModeOn}</p>{/if}
-
-    <div class="row footer">
-      <a class="button small" href="#/new">{t.addWithoutIsbn}</a>
-      {#if doneCount > 0}
-        <button class="small ghost" onclick={() => scanSession.clearDone()}>{t.clearSaved(doneCount)}</button>
-      {/if}
-    </div>
+    <section aria-label={t.addSettings}>
+      <ul class="list">
+        <li>
+          <label class="list-row" for="wish-mode">
+            <span class="grow">{t.addToWishlistMode}</span>
+            <span class="end">
+              <input id="wish-mode" class="switch" type="checkbox" checked={scanSession.wishlistMode} onchange={(e) => scanSession.setWishlistMode(e.currentTarget.checked)} />
+            </span>
+          </label>
+        </li>
+        <li>
+          <label class="list-row" for="auto-save">
+            <span class="grow">{t.autoSave}</span>
+            <span class="end">
+              <input id="auto-save" class="switch" type="checkbox" checked={scanSession.autoSave} onchange={(e) => scanSession.setAutoSave(e.currentTarget.checked)} />
+            </span>
+          </label>
+        </li>
+        <!-- While title results are open, their own "Add by hand" row does this. -->
+        {#if !titleSearch.open}
+          <li>
+            <a class="list-row" href="#/new"><span class="grow">{t.addWithoutIsbn}</span><span class="end chev" aria-hidden="true"></span></a>
+          </li>
+        {/if}
+      </ul>
+      {#if scanSession.wishlistMode}<p class="group-note">{t.wishlistModeOn}</p>{/if}
+    </section>
   </div>
 
-  <section class="cards" aria-live="polite">
+  <section class="cards" aria-live="polite" aria-labelledby={scanSession.cards.length ? 'scanned-title' : undefined}>
+    {#if scanSession.cards.length}
+      <div class="cards-head">
+        <h2 class="group-title" id="scanned-title">{t.scannedTitle}</h2>
+        {#if doneCount > 0}<button class="small ghost" onclick={() => scanSession.clearDone()}>{t.clearSaved(doneCount)}</button>{/if}
+      </div>
+    {/if}
     {#each scanSession.cards as card (card.key)}
       <ScanCardView {card} />
     {/each}
@@ -155,7 +170,7 @@
   .left {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: var(--s5);
   }
   .modes {
     display: inline-flex;
@@ -200,24 +215,18 @@
     font-size: 1.15rem;
     letter-spacing: 0.03em;
   }
-  .options {
-    display: flex;
-    flex-direction: column;
-    gap: 0.6rem;
+  label.list-row {
+    font-size: 1rem;
+    cursor: pointer;
   }
-  .wishnote {
-    margin: -0.4rem 0 0;
-    padding: 0.4rem 0.75rem;
-    border-radius: 10px;
-    background: var(--warn-soft);
-  }
-  .toggle {
+  .cards-head {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    font-weight: 500;
+    justify-content: space-between;
+    gap: var(--s2);
+  }
+  .cards-head h2 {
     margin: 0;
-    cursor: pointer;
   }
   .cards {
     display: flex;
@@ -227,18 +236,8 @@
   .cards:empty {
     display: none;
   }
-  @media (min-width: 800px) {
-    .add {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-      align-items: start;
-      column-gap: 1.5rem;
-    }
-    .left {
-      grid-column: 1;
-    }
-    .cards {
-      grid-column: 2;
-    }
+  /* One centred column like the other pages; scanned cards come below. */
+  .narrow {
+    max-width: 640px;
   }
 </style>

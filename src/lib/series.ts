@@ -18,6 +18,8 @@ export interface ParsedVolume {
 // "#3" is left out on purpose: in comics it's a single issue, not a volume.
 const KEYWORD = String.raw`(?:vol(?:ume)?s?\.?|v\.|tome|tomo|deel|dl\.|cilt|band|bd\.|omnibus)`;
 const STRONG = new RegExp(String.raw`^(.*?\S)[\s,:;.\-–—]*(?:[(\[]\s*)?(?:${KEYWORD}\s*(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?|第?\s*(\d{1,3})\s*(?:巻|권|\.\s*cilt))(?:\s*[)\]])?(?:[\s:;,.\-–—]+.*)?$`, 'i');
+/** French "Horimiya T03": a capital T right before the number, at the end. */
+const TOME = /^(.*?\S)\s+T\.?\s?0*(\d{1,3})$/;
 const WEAK = /^(.*?\S)[\s,:\-–—]+0*(\d{1,2})$/;
 /** Edition notes that sit after the number: "Bless 3 (Manga)". */
 const SUFFIX = /\s*[(\[](?:manga|light novel|novel|comic|graphic novel|paperback|hardcover)[)\]]\s*$/i;
@@ -33,6 +35,8 @@ export function parseVolume(title: string): ParsedVolume | null {
     const base = s[1].replace(EDITION, '').replace(/[\s,:;.\-–—]+$/, '');
     return to && to > volume && to - volume < 6 ? { base, volume, to, strong: true } : { base, volume, strong: true };
   }
+  const f = TOME.exec(t);
+  if (f && Number(f[2]) > 0) return { base: f[1].replace(EDITION, ''), volume: Number(f[2]), strong: true };
   const w = WEAK.exec(t);
   // Leave years and big numbers alone ("1984", "Fahrenheit 451").
   if (w && Number(w[2]) > 0 && Number(w[2]) < 100) return { base: w[1], volume: Number(w[2]), strong: false };

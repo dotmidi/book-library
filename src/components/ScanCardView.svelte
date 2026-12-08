@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dots from './Dots.svelte';
   import Cover from './Cover.svelte';
   import BookForm from './BookForm.svelte';
   import { scanSession, type ScanCard } from '../lib/scan/session.svelte';
@@ -63,7 +64,7 @@
       {#if card.state !== 'notbook'}<Cover book={shown} size="sm" />{/if}
       <div class="info">
         {#if card.state === 'looking'}
-          <strong>{t.lookingUp}</strong>
+          <strong><Dots text={t.lookingUp} /></strong>
           <span class="muted small">{codeLabel}</span>
         {:else if card.state === 'notbook'}
           <strong>{codeLabel}</strong>

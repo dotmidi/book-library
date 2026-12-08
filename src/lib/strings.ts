@@ -35,7 +35,7 @@ export const t = {
 
   // library
   libraryTitle: 'Library',
-  searchPlaceholder: 'Search title, author or ISBN',
+  searchPlaceholder: 'Search',
   /** "87 books · 21 CDs": one part per kind present (a library with only books says "205 books"). */
   kindCount: (c: Record<string, number>) => {
     const words: [string, string, string][] = [
@@ -57,6 +57,10 @@ export const t = {
   addFirstBook: 'Get started',
   noMatches: 'Nothing matches your search.',
   clearFilters: 'Clear filters',
+  filter: 'Filter',
+  sortBy: 'Sort',
+  all: 'All',
+  removeFilter: (name: string) => `Remove filter: ${name}`,
   allLocations: 'All locations',
   allTags: 'All tags',
   sortRecent: 'Recently added',
@@ -83,6 +87,14 @@ export const t = {
   addByHand: 'Add by hand',
   inYourCollection: 'In your collection',
   addedBelow: 'Added below',
+  inCollectionCount: (n: number) => `${n} in your collection`,
+  backToResults: 'Results',
+  seriesGone: 'Search again to pick a series.',
+  volumes: 'Volumes',
+  selectAllMissing: 'Select all missing',
+  addN: (n: number) => (n ? `Add ${n}` : 'Add'),
+  addNToWishlist: (n: number) => (n ? `Add ${n} to wishlist` : 'Add to wishlist'),
+  addedN: (n: number) => `Added ${n}`,
   searchAsTitle: 'Search as a title',
   isbnHelp: 'Books, CDs, vinyl and magazines. With a barcode scanner, just scan: it is looked up straight away.',
   lookUp: 'Look up',
@@ -95,6 +107,8 @@ export const t = {
   torch: 'Light',
   cameraHint: 'Hold the barcode inside the frame.',
   autoSave: 'Save automatically after each scan',
+  addSettings: 'Adding settings',
+  scannedTitle: 'Scanned',
   addWithoutIsbn: 'Add a book without an ISBN',
   isbnProblems: {
     empty: 'Type or scan an ISBN first.',
@@ -151,6 +165,10 @@ export const t = {
   lending: 'Lending',
   lentTo: (name: string, since: string) => `Lent to ${name}${since ? ` since ${since}` : ''}`,
   lendBook: 'Lend it',
+  lentToName: (name: string) => `Lent to ${name}`,
+  lentSinceDate: (date: string) => `Since ${date}`,
+  oneCopyLess: 'One copy less',
+  oneCopyMore: 'One more copy',
   lendTo: 'Who are you lending it to?',
   lend: 'Lend',
   markReturned: 'It’s back',
@@ -179,13 +197,14 @@ export const t = {
   byLocation: 'By location',
   byCategory: 'By category',
   perMonth: 'Added per month',
+  addedIn: (month: string, n: number) => `${month}: ${n} added`,
   unknown: 'Not set',
 
   // more
   moreTitle: 'More',
   signedInAs: 'Signed in as',
   yourSheet: 'Your sheet',
-  openSheet: 'Open my sheet in Google Sheets',
+  openSheet: 'Open in Google Sheets',
   downloadExcel: 'Download as Excel (.xlsx)',
   refreshFromSheet: 'Reload from my sheet',
   lastSynced: (when: string) => `Last loaded ${when}`,
@@ -195,6 +214,9 @@ export const t = {
   signInMethod: 'Use full-page sign-in',
   signInMethodHelp: 'Turn this on if the Google sign-in window doesn’t work on your device.',
   switchAccount: 'Switch Google account',
+  account: 'Account',
+  refreshing: 'Loading…',
+  loadingShort: 'Loading…',
   signOut: 'Sign out',
   confirmSignOut: 'Tap again to sign out',
   signOutPendingNote: (n: number) =>

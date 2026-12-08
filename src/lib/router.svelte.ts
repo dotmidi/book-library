@@ -1,6 +1,6 @@
 /** Tiny hash router (GitHub Pages has no server-side routing). */
 export interface Route {
-  name: 'library' | 'add' | 'book' | 'edit' | 'new' | 'stats' | 'more' | 'import' | 'friends' | 'friend' | 'friendBook' | 'notfound';
+  name: 'library' | 'add' | 'series' | 'book' | 'edit' | 'new' | 'stats' | 'more' | 'import' | 'friends' | 'friend' | 'friendBook' | 'notfound';
   params: Record<string, string>;
   query: URLSearchParams;
 }
@@ -13,6 +13,8 @@ function parse(): Route {
   const [a, b, c] = parts;
   if (!a) return { name: 'library', params: {}, query };
   if (a === 'add' && !b) return { name: 'add', params: {}, query };
+  // A series picked from the title search (the series itself is kept in memory).
+  if (a === 'add' && b === 'series') return { name: 'series', params: {}, query };
   if (a === 'new' && !b) return { name: 'new', params: {}, query };
   if (a === 'book' && b && !c) return { name: 'book', params: { id: b }, query };
   if (a === 'book' && b && c === 'edit') return { name: 'edit', params: { id: b }, query };

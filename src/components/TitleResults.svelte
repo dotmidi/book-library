@@ -1,11 +1,15 @@
-<!-- Title search results on the Add page (#1): list rows, best match first. -->
+<!-- Title search results on the Add page (#1): list rows, best match first; one row per series. -->
 <script lang="ts">
+  import Dots from './Dots.svelte';
   import Cover from './Cover.svelte';
   import { titleSearch } from '../lib/scan/titleSearch.svelte';
   import { library } from '../lib/store/library.svelte';
   import { t } from '../lib/strings';
   import { emptyBook, type Book } from '../lib/types';
   import type { TitleResult } from '../lib/lookup/findByTitle';
+  import type { SeriesResult } from '../lib/lookup/seriesResults';
+  import { groupSeries, seriesKey } from '../lib/series';
+  import { defaultCategory } from '../lib/categories';
 
   function asBook(r: TitleResult): Book {
     return { ...emptyBook(), id: r.key, title: r.title, authors: r.authors, cover_url: r.cover_url, isbn13: r.isbn13, isbn10: r.isbn10, barcode: r.barcode, category: r.category };
@@ -17,65 +21,99 @@
   }
 
   const details = (r: TitleResult) => [r.authors[0], r.year, r.language].filter(Boolean).join(' · ');
+
+  const mySeries = $derived(groupSeries(library.books));
+
+  /** How many volumes of this series you have (any edition). */
+  function ownedCount(s: SeriesResult): number {
+    if (s.olKey) return s.found.filter((f) => owned(f.result) && !owned(f.result)?.wishlist).length;
+    const g = mySeries.get(seriesKey(s.name));
+    return g ? [...g.volumes.values()].filter((list) => list.some((b) => !b.wishlist)).length : 0;
+  }
+
+  function seriesCover(s: SeriesResult): Book {
+    return { ...emptyBook(), id: s.key, title: s.name, authors: s.authors, cover_url: s.cover };
+  }
 </script>
 
 {#if titleSearch.open}
-  <section class="results" aria-label={t.titleResultsFor(titleSearch.query)} aria-busy={titleSearch.busy}>
+  <section class="results" aria-labelledby="results-title" aria-busy={titleSearch.busy}>
     <div class="head">
-      <h2>{t.titleResultsFor(titleSearch.query)}</h2>
+      <h2 class="group-title" id="results-title">{t.titleResultsFor(titleSearch.query)}</h2>
       <button class="ghost small close" aria-label={t.closeResults} onclick={() => titleSearch.close()}>✕</button>
     </div>
 
-    {#if titleSearch.results.length}
-      <ul>
-        {#each titleSearch.results as r (r.key)}
-          {@const mine = owned(r)}
+    <ul class="list">
+      {#each titleSearch.results as item (item.key)}
+        {#if item.kind === 'series'}
+          {@const have = ownedCount(item)}
           <li>
-            <button class="row-btn" onclick={() => titleSearch.pick(r)}>
-              <Cover book={asBook(r)} size="sm" />
-              <span class="text">
-                <strong>{r.title}</strong>
-                {#if details(r)}<span class="muted small">{details(r)}</span>{/if}
+            <button class="list-row" onclick={() => titleSearch.openSeries(item)}>
+              <Cover book={seriesCover(item)} size="sm" />
+              <span class="grow">
+                <span class="title">{item.name}</span>
+                <span class="sub">{[item.authors[0], item.language].filter(Boolean).join(' · ')}</span>
+                <span class="chips">
+                  <span class="chip">{defaultCategory(item.found[0]?.result ?? {})}</span>
+                  {#if have}<span class="chip">{t.inCollectionCount(have)}</span>{/if}
+                </span>
+              </span>
+              <span class="end chev" aria-hidden="true"></span>
+            </button>
+          </li>
+        {:else}
+        {@const r = item.result}
+        {@const mine = owned(r)}
+        <li>
+          <button class="list-row" onclick={() => titleSearch.pick(r)}>
+            <Cover book={asBook(r)} size="sm" />
+            <span class="grow">
+              <span class="title">{r.title}</span>
+              {#if details(r)}<span class="sub">{details(r)}</span>{/if}
+              <span class="chips">
+                <span class="chip">{defaultCategory(r)}</span>
                 {#if titleSearch.picked.includes(r.key)}
                   <span class="chip ok">{t.addedBelow}</span>
                 {:else if mine}
                   <span class="chip" class:warn={mine.wishlist}>{mine.wishlist ? t.onYourWishlist : t.inYourCollection}</span>
                 {/if}
               </span>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {:else if !titleSearch.busy}
-      <p class="muted">{t.noTitleResults}</p>
-    {/if}
-
-    {#if titleSearch.busy}
-      <p class="muted small" role="status">{t.searching}</p>
-    {/if}
-
-    <div class="row foot">
-      {#if titleSearch.hasMore && !titleSearch.busy}<button class="small" onclick={() => titleSearch.more()}>{t.moreResults}</button>{/if}
-      {#if !titleSearch.busy}<button class="small ghost" onclick={() => titleSearch.addByHand()}>{t.addByHand}</button>{/if}
-    </div>
+            </span>
+          </button>
+        </li>
+        {/if}
+      {/each}
+      {#if titleSearch.busy}
+        <li class="list-row muted" role="status"><Dots text={t.searching} /></li>
+      {:else if !titleSearch.results.length}
+        <li class="list-row muted">{t.noTitleResults}</li>
+      {/if}
+      {#if titleSearch.hasMore && !titleSearch.busy}
+        <li><button class="list-row more" onclick={() => titleSearch.more()}><span class="grow">{t.moreResults}</span></button></li>
+      {/if}
+      {#if !titleSearch.busy}
+        <li>
+          <button class="list-row" onclick={() => titleSearch.addByHand()}>
+            <span class="grow">{t.addByHand}</span><span class="end chev" aria-hidden="true"></span>
+          </button>
+        </li>
+      {/if}
+    </ul>
   </section>
 {/if}
 
 <style>
-  .results {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
   .head {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: var(--s2);
+    margin-bottom: var(--s2);
   }
   .head h2 {
     margin: 0;
-    font-size: 1.05rem;
+    text-transform: none;
+    letter-spacing: 0;
     overflow-wrap: anywhere;
   }
   .close {
@@ -84,46 +122,22 @@
     padding: 0;
     flex-shrink: 0;
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-  }
-  .row-btn {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: flex-start;
-    gap: 0.75rem;
-    text-align: left;
-    padding: 0.45rem 0.6rem;
-    min-height: 0;
-    border-radius: 10px;
-    font-weight: 400;
-  }
-  .text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    min-width: 0;
-  }
-  .text strong {
+  .title {
+    font-weight: 600;
     overflow-wrap: anywhere;
   }
-  .text .chip {
-    align-self: flex-start;
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+    margin-top: 2px;
   }
   .chip.ok {
     background: var(--ok-soft);
     color: var(--ok);
   }
-  .foot {
-    gap: 0.5rem;
-  }
-  p {
-    margin: 0;
+  .more {
+    color: var(--primary);
+    font-weight: 600;
   }
 </style>

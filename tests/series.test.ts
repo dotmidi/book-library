@@ -10,6 +10,8 @@ describe('parseVolume', () => {
     expect(parseVolume("Let's Do It Already!, Vol. 5")).toEqual({ base: "Let's Do It Already!", volume: 5, strong: true });
     expect(parseVolume('Royal Tailor Volume 2')).toMatchObject({ base: 'Royal Tailor', volume: 2, strong: true });
     expect(parseVolume('Astérix tome 12')).toMatchObject({ base: 'Astérix', volume: 12, strong: true });
+    expect(parseVolume('Horimiya T03')).toMatchObject({ base: 'Horimiya', volume: 3, strong: true });
+    expect(parseVolume('Part 3')).toMatchObject({ strong: false });
     expect(parseVolume('進撃の巨人 3巻')).toMatchObject({ base: '進撃の巨人', volume: 3, strong: true });
   });
   it('allows a subtitle after the volume number', () => {

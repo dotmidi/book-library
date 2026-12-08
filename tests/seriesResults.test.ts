@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import type { TitleResult } from '../src/lib/lookup/findByTitle';
+import { groupResults, type SeriesResult } from '../src/lib/lookup/seriesResults';
+import { mapOLSeriesBooks } from '../src/lib/lookup/seriesVolumes';
+
+let i = 0;
+const r = (over: Partial<TitleResult>): TitleResult => ({
+  key: `k${i++}`,
+  source: 'google',
+  title: '',
+  subtitle: '',
+  authors: [],
+  year: null,
+  language: '',
+  publisher: '',
+  cover_url: '',
+  isbn13: '',
+  isbn10: '',
+  barcode: '',
+  category: '',
+  rank: 0,
+  ...over,
+});
+
+describe('groupResults', () => {
+  it('one row per series per language, at its best volume\'s place', () => {
+    const items = groupResults([
+      r({ title: 'Horimiya, Vol. 3', language: 'English', authors: ['HERO'], cover_url: 'c3' }),
+      r({ title: 'Some other book' }),
+      r({ title: 'Horimiya, Vol. 1', language: 'English', cover_url: 'c1' }),
+      r({ title: 'Horimiya 2. Cilt', language: 'Turkish' }),
+      r({ title: 'Horimiya, Vol. 1', language: 'English', isbn13: '9780316342032' }),
+    ]);
+    expect(items.map((x) => x.kind)).toEqual(['series', 'book', 'series']);
+    const en = items[0] as SeriesResult;
+    expect(en.name).toBe('Horimiya');
+    expect(en.language).toBe('English');
+    expect(en.found.map((f) => f.n)).toEqual([1, 3]);
+    expect(en.cover).toBe('c1');
+    expect(en.authors).toEqual(['HERO']);
+    expect((items[2] as SeriesResult).language).toBe('Turkish');
+  });
+
+  it('leaves out volume-less editions of a series it shows', () => {
+    const items = groupResults([r({ title: 'Horimiya, Vol. 10' }), r({ title: 'Horimiya' }), r({ title: 'Horimiya Fan Book' })]);
+    expect(items.map((x) => (x.kind === 'series' ? x.name : x.result.title))).toEqual(['Horimiya', 'Horimiya Fan Book']);
+  });
+
+  it('a lone trailing number is a book; two numbers are a series', () => {
+    expect(groupResults([r({ title: 'Apollo 13' })])[0].kind).toBe('book');
+    expect(groupResults([r({ title: 'Bless 1' }), r({ title: 'Bless 3' })]).map((x) => x.kind)).toEqual(['series']);
+  });
+
+  it('Open Library series group novels without numbers in the title', () => {
+    const hp = (title: string, position: number) => r({ source: 'openlibrary', title, olSeries: { key: 'OL326110L', name: 'Harry Potter', position } });
+    const items = groupResults([hp("Harry Potter and the Philosopher's Stone", 1), hp('Harry Potter and the Chamber of Secrets', 2)]);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ kind: 'series', name: 'Harry Potter', olKey: 'OL326110L' });
+  });
+
+  it('volumes without a language join the English row', () => {
+    const items = groupResults([r({ title: 'Bless, Vol. 1', language: 'English' }), r({ title: 'Bless, Vol. 2' })]);
+    expect(items).toHaveLength(1);
+    expect((items[0] as SeriesResult).found).toHaveLength(2);
+  });
+
+  it('CDs never become series', () => {
+    expect(groupResults([r({ title: 'Album 1', barcode: '123' }), r({ title: 'Album 2', barcode: '456' })]).map((x) => x.kind)).toEqual(['book', 'book']);
+  });
+});
+
+describe('mapOLSeriesBooks', () => {
+  it('one book per whole position, preferring editions with an ISBN', () => {
+    const vols = mapOLSeriesBooks('OL1L', [
+      { title: 'Book Two', series_key: ['OL1L'], series_position: ['2'] },
+      { title: 'Book One', series_key: ['OL9L', 'OL1L'], series_position: ['5', '1'], editions: { docs: [{ title: 'Book One (UK)', isbn: ['9780747532699'], cover_i: 7 }] } },
+      { title: 'Box set', series_key: ['OL1L'], series_position: ['1-7'] },
+      { title: 'Book Two again', series_key: ['OL1L'], series_position: ['2'], editions: { docs: [{ isbn: ['9780747538493'] }] } },
+    ]);
+    expect(vols.map((v) => [v.n, v.title, v.isbn13])).toEqual([
+      [1, 'Book One (UK)', '9780747532699'],
+      [2, 'Book Two again', '9780747538493'],
+    ]);
+    expect(vols[0].cover).toContain('7');
+  });
+});

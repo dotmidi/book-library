@@ -20,7 +20,7 @@
 
   // Wishlist items aren't owned yet, so they don't count.
   const books = $derived(library.books.filter((b) => !b.wishlist));
-  // One tile per kind present (Books, CDs…); always at least the Books tile.
+  // One figure per kind present (Books, CDs…); always at least Books.
   const kinds = $derived.by(() => {
     const c = countKinds(books);
     const present = ITEM_KINDS.filter((k) => c[k]);
@@ -28,37 +28,48 @@
   });
   const copies = $derived(books.reduce((n, b) => n + (b.copies || 1), 0));
   const lent = $derived(books.filter((b) => b.lent_to).length);
+  const figures = $derived([...kinds, { label: t.totalCopies, value: copies }, { label: t.lentOut, value: lent }]);
   const byLanguage = $derived(countBy(books.map((b) => b.language)));
   const byLocation = $derived(countBy(books.map((b) => b.location)).map((x) => ({ ...x, label: `${locationFlag(x.label)} ${x.label}`.trim() })));
   const byCategory = $derived(countBy(books.map((b) => b.category)));
 
-  const perMonth = $derived.by(() => {
+  type Month = { key: string; short: string; long: string; year: string; value: number };
+
+  /** The last 12 months, starting at the first month something was added (at least 6 shown). */
+  const perMonth = $derived.by((): Month[] => {
     const now = new Date();
-    const months: Bar[] = [];
     const counts = new Map<string, number>();
     for (const b of books) {
       const m = /^(\d{4})-(\d{2})/.exec(b.date_added);
       if (m) counts.set(`${m[1]}-${m[2]}`, (counts.get(`${m[1]}-${m[2]}`) ?? 0) + 1);
     }
+    const months: Month[] = [];
     for (let i = 11; i >= 0; i--) {
       const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      months.push({ label: d.toLocaleDateString(undefined, { month: 'short', year: '2-digit' }), value: counts.get(key) ?? 0 });
+      months.push({
+        key,
+        short: d.toLocaleDateString(undefined, { month: 'short' }).replace(/\.$/, '').slice(0, 3),
+        long: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }),
+        year: String(d.getFullYear()),
+        value: counts.get(key) ?? 0,
+      });
     }
-    return months;
+    const first = months.findIndex((m) => m.value > 0);
+    return months.slice(Math.min(first < 0 ? 6 : first, 6));
   });
   const monthMax = $derived(Math.max(1, ...perMonth.map((m) => m.value)));
 </script>
 
-{#snippet bars(title: string, items: Bar[])}
-  <section class="card">
-    <h2>{title}</h2>
+{#snippet bars(title: string, id: string, items: Bar[])}
+  <section aria-labelledby={id}>
+    <h2 class="group-title" id={id}>{title}</h2>
     {#if items.length === 0}
-      <p class="muted">—</p>
+      <div class="card-plain muted">—</div>
     {:else}
       {@const max = Math.max(...items.map((i) => i.value))}
-      <ul class="bars">
-        {#each items.slice(0, 12) as item}
+      <ul class="card-plain bars">
+        {#each items.slice(0, 12) as item (item.label)}
           <li>
             <span class="label">{item.label}</span>
             <span class="track"><span class="fill" style="width: {(item.value / max) * 100}%"></span></span>
@@ -70,81 +81,153 @@
   </section>
 {/snippet}
 
-<div class="page">
+<div class="page narrow">
   <h1>{t.statsTitle}</h1>
-  <div class="tiles">
-    {#each kinds as k (k.label)}<div class="card tile"><span class="big">{k.value}</span><span class="muted">{k.label}</span></div>{/each}
-    <div class="card tile"><span class="big">{copies}</span><span class="muted">{t.totalCopies}</span></div>
-    <div class="card tile"><span class="big">{lent}</span><span class="muted">{t.lentOut}</span></div>
-  </div>
 
-  <section class="card">
-    <h2>{t.perMonth}</h2>
-    <div class="months" role="img" aria-label={t.perMonth}>
-      {#each perMonth as m}
-        <div class="month" title="{m.label}: {m.value}">
-          <span class="mval">{m.value || ''}</span>
-          <span class="mtrack"><span class="mbar" style="height: {(m.value / monthMax) * 100}%"></span></span>
-          <span class="mlabel">{m.label}</span>
+  <div class="groups">
+    <!-- The headline numbers: one card, split by hairlines. -->
+    <dl class="card-plain figures">
+      {#each figures as f (f.label)}
+        <div class="figure">
+          <dt>{f.label}</dt>
+          <dd>{f.value.toLocaleString()}</dd>
         </div>
       {/each}
-    </div>
-  </section>
+    </dl>
 
-  <div class="two">
-    {@render bars(t.byLanguage, byLanguage)}
-    {@render bars(t.byLocation, byLocation)}
-  </div>
-  <div class="two">
-    {@render bars(t.byCategory, byCategory)}
+    <section aria-labelledby="stats-months">
+      <h2 class="group-title" id="stats-months">{t.perMonth}</h2>
+      <div class="card-plain">
+        <ol class="months" style="--n: {perMonth.length}">
+          {#each perMonth as m, i (m.key)}
+            <li>
+              <span class="visually-hidden">{t.addedIn(m.long, m.value)}</span>
+              <span class="col" aria-hidden="true">
+                <span class="cap">{m.value || ''}</span>
+                <span class="bar" style="height: {(m.value / monthMax) * 100}%"></span>
+              </span>
+              <span class="mlabel" aria-hidden="true">
+                {m.short}
+                {#if i === 0 || m.key.endsWith('-01')}<span class="year">{m.year}</span>{/if}
+              </span>
+            </li>
+          {/each}
+        </ol>
+      </div>
+    </section>
+
+    {@render bars(t.byLanguage, 'stats-lang', byLanguage)}
+    {@render bars(t.byLocation, 'stats-loc', byLocation)}
+    {@render bars(t.byCategory, 'stats-cat', byCategory)}
   </div>
 </div>
 
 <style>
-  .tiles {
+  .narrow {
+    max-width: 640px;
+  }
+  /* A plain card, like the grouped lists. */
+  .card-plain {
+    margin: 0;
+    padding: var(--s4);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  /* Headline numbers in the text colour; colour is for the bars. */
+  .figures {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1rem;
+    grid-template-columns: repeat(2, 1fr);
+    padding: 0;
+    overflow: hidden;
   }
-  .tile {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    padding: 0.9rem 0.5rem;
-  }
-  .big {
-    font-size: 1.8rem;
-    font-weight: 700;
-    color: var(--primary);
-    font-variant-numeric: tabular-nums;
-  }
-  section {
-    margin-bottom: 1rem;
-  }
-  .two {
-    display: grid;
-    gap: 0 1rem;
-  }
-  @media (min-width: 800px) {
-    .two {
-      grid-template-columns: 1fr 1fr;
+  @media (min-width: 560px) {
+    .figures {
+      grid-template-columns: repeat(4, 1fr);
     }
   }
-  .bars {
+  .figure {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 2px;
+    padding: var(--s4);
+    /* Hairlines between figures (the outer edge is the card's). */
+    box-shadow:
+      -1px 0 0 var(--border),
+      0 -1px 0 var(--border);
+  }
+  .figure dt {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .figure dd {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+
+  /* Added per month: columns from one baseline, value on the cap. */
+  .months {
     list-style: none;
     margin: 0;
     padding: 0;
+    display: grid;
+    grid-template-columns: repeat(var(--n), 1fr);
+    gap: 2px;
+  }
+  .months li {
     display: flex;
     flex-direction: column;
-    gap: 0.45rem;
+    min-width: 0;
+  }
+  .col {
+    position: relative;
+    height: 150px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 4px;
+  }
+  .bar {
+    width: min(24px, 70%);
+    min-height: 0;
+    background: var(--primary);
+    border-radius: 4px 4px 0 0;
+  }
+  .cap {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .mlabel {
+    margin-top: 6px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+  .year {
+    font-size: 0.7rem;
+  }
+
+  /* Ranked bars: label, bar from the left, value at the end. */
+  .bars {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s3);
   }
   .bars li {
     display: grid;
-    grid-template-columns: minmax(5rem, 9rem) 1fr 2.5rem;
+    grid-template-columns: minmax(5rem, 38%) 1fr auto;
     align-items: center;
-    gap: 0.6rem;
-    font-size: 0.92rem;
+    gap: var(--s3);
   }
   .label {
     overflow: hidden;
@@ -152,61 +235,20 @@
     white-space: nowrap;
   }
   .track {
+    display: block;
     height: 12px;
-    background: var(--surface-2);
-    border-radius: 999px;
-    overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
+    min-width: 2px;
     background: var(--primary);
-    border-radius: 999px;
+    border-radius: 0 4px 4px 0;
   }
   .value {
+    min-width: 2ch;
     text-align: right;
     font-variant-numeric: tabular-nums;
     font-weight: 600;
-  }
-  .months {
-    display: grid;
-    grid-template-columns: repeat(12, 1fr);
-    gap: 4px;
-    height: 160px;
-    align-items: end;
-  }
-  .month {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: flex-end;
-    height: 100%;
-    min-width: 0;
-  }
-  .mbar {
-    width: 70%;
-    min-height: 2px;
-    background: var(--primary);
-    border-radius: 4px 4px 0 0;
-  }
-  .mval {
-    font-size: 0.7rem;
-    font-weight: 600;
-  }
-  .mlabel {
-    font-size: 0.62rem;
-    color: var(--muted);
-    margin-top: 4px;
-    white-space: nowrap;
-    overflow: hidden;
-    max-width: 100%;
-  }
-  .mtrack {
-    flex: 1;
-    width: 100%;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    min-height: 0;
   }
 </style>

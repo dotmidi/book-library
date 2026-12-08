@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dots from '../components/Dots.svelte';
   import { onMount } from 'svelte';
   import { countKinds } from '../lib/categories';
   import ConfirmButton from '../components/ConfirmButton.svelte';
@@ -82,162 +83,146 @@
   }
 </script>
 
-<div class="page narrow stack">
+<div class="page narrow">
   <h1>{t.friendsTitle}</h1>
 
-  {#if friends.error}<p class="card error">{friends.error}</p>{/if}
+  <div class="groups">
+    {#if friends.error}<p class="card error">{friends.error}</p>{/if}
 
-  <section class="card stack">
-    <h2>{t.shareMyLibrary}</h2>
-    {#if !friends.loaded && friends.loading}
-      <p class="muted">…</p>
-    {:else if !friends.sharing}
-      <p>{t.shareIntro}</p>
-      <p class="small warn">{t.shareWarning}</p>
-      <form class="stack" onsubmit={startSharing}>
-        <div>
-          <label for="share-name">{t.yourNameForFriends}</label>
-          <input id="share-name" bind:value={name} autocomplete="nickname" maxlength="40" required />
-        </div>
-        <button type="submit" class="primary" disabled={!name.trim() || friends.busy || !library.spreadsheetId}>{t.startSharing}</button>
-      </form>
-    {:else}
-      <p>
-        {t.sharingAs}
-        {#if renaming}
-          <span class="row inline">
-            <input bind:value={name} maxlength="40" aria-label={t.yourNameForFriends} />
-            <button class="small primary" disabled={!name.trim() || friends.busy} onclick={async () => ((await friends.rename(name)), (renaming = false))}>{t.save}</button>
-          </span>
-        {:else}
-          <strong>{friends.displayName}</strong>
-          <button class="small ghost" onclick={() => ((name = friends.displayName), (renaming = true))}>{t.edit}</button>
-        {/if}
-      </p>
-      <p class="small muted">{t.sendThisLink}</p>
-      <div class="codebox">
-        <code>{link}</code>
-      </div>
-      <div class="row">
-        <button class="primary" onclick={() => copy(link)}>{t.copyLink}</button>
-        {#if typeof navigator !== 'undefined' && 'share' in navigator}<button onclick={shareNative}>{t.shareEllipsis}</button>{/if}
-        <button class="ghost small" onclick={() => copy(friends.myCode)}>{t.copyCodeOnly}</button>
-      </div>
-      <p class="small warn">{t.shareWarning}</p>
-      <ConfirmButton class="danger" disabled={friends.busy} label={t.stopSharing} confirmLabel={t.confirmStopSharing} note={t.stopSharingNote} onconfirm={stopSharing} />
-    {/if}
-  </section>
-
-  <section class="card stack">
-    <h2>{t.friendsLibraries}</h2>
-    {#if friends.friends.length === 0}
-      <p class="muted">{t.noFriendsYet}</p>
-    {:else}
-      <ul class="flist">
+    <!-- Your friends' libraries first: that's what this page is for. -->
+    <section aria-labelledby="friends-libs">
+      <h2 class="group-title" id="friends-libs">{t.friendsLibraries}</h2>
+      <ul class="list">
         {#each friends.friends as f (f.code)}
-          <li>
-            <a href="#/friends/{f.code}">
+          <li class="friend">
+            <a class="list-row" href="#/friends/{f.code}">
               <span class="avatar" aria-hidden="true">{(f.name || '?').slice(0, 1).toUpperCase()}</span>
-              <span class="fname">{t.friendLibraryName(f.name || '?')}</span>
-              <span class="muted small count">
-                {#if friends.libraries[f.code]}
-                  {t.kindCount(countKinds(friends.libraries[f.code].books.filter((b) => !b.wishlist)))}
-                {:else if friends.libraryErrors[f.code]}
-                  {t.notSharedShort}
-                {:else}
-                  …
-                {/if}
+              <span class="grow">
+                {t.friendLibraryName(f.name || '?')}
+                <span class="sub">
+                  {#if friends.libraries[f.code]}
+                    {t.kindCount(countKinds(friends.libraries[f.code].books.filter((b) => !b.wishlist)))}
+                  {:else if friends.libraryErrors[f.code]}
+                    {t.notSharedShort}
+                  {:else}
+                    <Dots text={t.loadingShort} />
+                  {/if}
+                </span>
               </span>
+              <span class="end chev" aria-hidden="true"></span>
             </a>
-            <ConfirmButton class="small ghost" ariaLabel={t.removeFriend} label="✕" confirmLabel={t.confirmRemove} onconfirm={() => friends.remove(f.code)} />
+            <span class="remove">
+              <ConfirmButton class="small ghost" ariaLabel={t.removeFriend} label="✕" confirmLabel={t.confirmRemove} onconfirm={() => friends.remove(f.code)} />
+            </span>
           </li>
+        {:else}
+          <li class="list-row muted">{t.noFriendsYet}</li>
         {/each}
+        <li>
+          <form class="addrow" onsubmit={check}>
+            <label for="add-friend">{t.addFriendLabel}</label>
+            <div class="row nowrap">
+              <input id="add-friend" bind:value={addInput} placeholder={t.addFriendPlaceholder} autocomplete="off" />
+              <button type="submit" disabled={!addInput.trim() || adding} aria-busy={adding}>{#if adding}<Dots text={t.loadingShort} />{:else}{t.lookUp}{/if}</button>
+            </div>
+            {#if addError}<p class="error-text" role="alert">{addError}</p>{/if}
+          </form>
+        </li>
       </ul>
-    {/if}
-
-    <form class="stack" onsubmit={check}>
-      <label for="add-friend">{t.addFriendLabel}</label>
-      <div class="row nowrap">
-        <input id="add-friend" bind:value={addInput} placeholder={t.addFriendPlaceholder} autocomplete="off" />
-        <button type="submit" disabled={!addInput.trim() || adding}>{adding ? '…' : t.lookUp}</button>
-      </div>
-      {#if addError}<p class="error-text">{addError}</p>{/if}
-    </form>
-    {#if candidate}
-      <div class="candidate">
-        <p>{t.addFriendQuestion(candidate.name || '?', t.kindCount(countKinds(candidate.books.filter((b) => !b.wishlist))))}</p>
-        <div class="row">
-          <button class="primary" disabled={friends.busy} onclick={confirmAdd}>{t.addFriend}</button>
-          <a class="button" href="#/friends/{candidate.code}">{t.view}</a>
-          <button class="ghost" onclick={() => (candidate = null)}>{t.cancel}</button>
+      {#if candidate}
+        <div class="candidate" role="status">
+          <p>{t.addFriendQuestion(candidate.name || '?', t.kindCount(countKinds(candidate.books.filter((b) => !b.wishlist))))}</p>
+          <div class="row">
+            <button class="primary" disabled={friends.busy} onclick={confirmAdd}>{t.addFriend}</button>
+            <a class="button" href="#/friends/{candidate.code}">{t.view}</a>
+            <button class="ghost" onclick={() => (candidate = null)}>{t.cancel}</button>
+          </div>
         </div>
-      </div>
-    {/if}
-  </section>
+      {/if}
+    </section>
+
+    <section aria-labelledby="friends-share">
+      <h2 class="group-title" id="friends-share">{t.shareMyLibrary}</h2>
+      {#if !friends.loaded && friends.loading}
+        <ul class="list"><li class="list-row muted"><Dots text={t.loadingShort} /></li></ul>
+      {:else if !friends.sharing}
+        <ul class="list">
+          <li>
+            <form class="addrow" onsubmit={startSharing}>
+              <p class="intro">{t.shareIntro}</p>
+              <label for="share-name">{t.yourNameForFriends}</label>
+              <div class="row nowrap">
+                <input id="share-name" bind:value={name} autocomplete="nickname" maxlength="40" required />
+                <button type="submit" class="primary" disabled={!name.trim() || friends.busy || !library.spreadsheetId}>{t.startSharing}</button>
+              </div>
+            </form>
+          </li>
+        </ul>
+      {:else}
+        <ul class="list">
+          <li class="list-row">
+            {#if renaming}
+              <span class="grow">
+                <label for="rename">{t.yourNameForFriends}</label>
+                <span class="row nowrap">
+                  <input id="rename" bind:value={name} maxlength="40" />
+                  <button class="small primary" disabled={!name.trim() || friends.busy} onclick={async () => ((await friends.rename(name)), (renaming = false))}>{t.save}</button>
+                </span>
+              </span>
+            {:else}
+              <span class="grow">
+                <span class="sub">{t.sharingAs}</span>
+                {friends.displayName}
+              </span>
+              <span class="end"><button class="small ghost" onclick={() => ((name = friends.displayName), (renaming = true))}>{t.edit}</button></span>
+            {/if}
+          </li>
+          <li class="list-row">
+            <span class="grow">
+              <span class="sub">{t.sendThisLink}</span>
+              <code class="link">{link}</code>
+            </span>
+          </li>
+          <li><button class="list-row" onclick={() => copy(link)}><span class="grow">{t.copyLink}</span></button></li>
+          {#if typeof navigator !== 'undefined' && 'share' in navigator}
+            <li><button class="list-row" onclick={shareNative}><span class="grow">{t.shareEllipsis}</span></button></li>
+          {/if}
+          <li><button class="list-row" onclick={() => copy(friends.myCode)}><span class="grow">{t.copyCodeOnly}</span></button></li>
+          <li>
+            <ConfirmButton block class="list-row danger" disabled={friends.busy} label={t.stopSharing} confirmLabel={t.confirmStopSharing} note={t.stopSharingNote} onconfirm={stopSharing} />
+          </li>
+        </ul>
+      {/if}
+      <p class="group-note">{t.shareWarning}</p>
+    </section>
+  </div>
 </div>
 
 <style>
   .narrow {
     max-width: 640px;
   }
-  .stack > p,
-  form.stack {
-    margin-bottom: 0;
-  }
-  .warn {
-    background: var(--warn-soft);
-    border-radius: 10px;
-    padding: 0.5rem 0.75rem;
+  h1 {
+    margin-bottom: var(--s5);
   }
   .error {
     background: var(--danger-soft);
   }
-  .codebox {
-    background: var(--surface-2);
-    border-radius: 10px;
-    padding: 0.6rem 0.75rem;
-    overflow-wrap: anywhere;
-    font-size: 0.85rem;
-  }
-  .inline {
-    display: inline-flex;
-    flex-wrap: nowrap;
-  }
-  .inline input {
-    width: 12rem;
-    min-height: 36px;
-  }
-  .nowrap {
-    flex-wrap: nowrap;
-  }
-  .nowrap input {
-    flex: 1;
-  }
-  .flist {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
-  .flist li {
+  .friend {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
   }
-  .flist li + li {
-    border-top: 1px solid var(--border);
-  }
-  .flist a {
+  .friend .list-row {
     flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.6rem 0;
-    color: inherit;
-    text-decoration: none;
+    min-width: 0;
+  }
+  .remove {
+    padding-right: var(--s2);
   }
   .avatar {
     width: 36px;
     height: 36px;
+    flex-shrink: 0;
     border-radius: 50%;
     display: grid;
     place-items: center;
@@ -245,21 +230,34 @@
     color: var(--primary);
     font-weight: 700;
   }
-  .fname {
-    font-weight: 600;
-    flex: 1;
+  .addrow {
+    padding: var(--s3) var(--s4);
   }
-  /* Fixed width so the row doesn't shift when the count arrives. */
-  .count {
-    min-width: 5.5rem;
-    text-align: right;
+  .addrow p {
+    margin: var(--s2) 0 0;
+  }
+  .addrow .intro {
+    margin: 0 0 var(--s3);
+  }
+  .nowrap {
+    flex-wrap: nowrap;
+  }
+  .nowrap input {
+    flex: 1;
+    min-width: 0;
+  }
+  .link {
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+    color: var(--text);
   }
   .candidate {
+    margin-top: var(--s3);
     background: var(--ok-soft);
-    border-radius: 12px;
-    padding: 0.75rem;
+    border-radius: var(--radius);
+    padding: var(--s3) var(--s4);
   }
   .candidate p {
-    margin-bottom: 0.5rem;
+    margin-bottom: var(--s2);
   }
 </style>

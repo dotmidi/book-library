@@ -3,22 +3,26 @@
  * stay while you open a result or the form and come back.
  */
 import { findByTitle, PAGE_SIZE, type TitleResult } from '../lookup/findByTitle';
+import { groupResults, type ResultItem, type SeriesResult } from '../lookup/seriesResults';
 import { go } from '../router.svelte';
 import { emptyBook } from '../types';
 import { scanSession } from './session.svelte';
 
 class TitleSearch {
   query = $state('');
-  /** Everything fetched so far, best first; `results` shows the first `shown`. */
+  /** Everything fetched so far, best first; grouped by series, `results` shows the first `shown` rows. */
   private all = $state<TitleResult[]>([]);
   private shown = $state(PAGE_SIZE);
-  results = $derived(this.all.slice(0, this.shown));
+  private grouped = $derived(groupResults(this.all, 'English', this.query));
+  results = $derived<ResultItem[]>(this.grouped.slice(0, this.shown));
+  /** The series opened from the results (its page lists every volume). */
+  series = $state<SeriesResult | null>(null);
   open = $state(false);
   busy = $state(false);
   /** The sources might have more pages. */
   private remoteMore = $state(false);
   /** "More results" can show something. */
-  hasMore = $derived(this.all.length > this.shown || this.remoteMore);
+  hasMore = $derived(this.grouped.length > this.shown || this.remoteMore);
   /** Keys of results you picked this time (shown as "Added"). */
   picked = $state<string[]>([]);
   private page = 0;
@@ -41,7 +45,7 @@ class TitleSearch {
   async more() {
     if (this.busy || !this.hasMore) return;
     this.shown += PAGE_SIZE;
-    if (this.all.length < this.shown && this.remoteMore) await this.load(this.page + 1);
+    if (this.grouped.length < this.shown && this.remoteMore) await this.load(this.page + 1);
   }
 
   private async load(page: number) {
@@ -69,6 +73,12 @@ class TitleSearch {
     this.busy = false;
     this.all = [];
     this.picked = [];
+  }
+
+  /** A series row: its own page, where you tick the volumes to add. */
+  openSeries(s: SeriesResult) {
+    this.series = s;
+    go('/add/series');
   }
 
   /**
