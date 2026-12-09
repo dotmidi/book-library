@@ -102,20 +102,23 @@ of your collection. When you buy one, open it and tap **Bought it**. Scanning it
 - **Library** has two tabs at the top: **Collection** (what you own) and **Wishlist**.
 - **Search** by title, author, ISBN, tag or location.
 - **Filter** opens a panel with **location** (with country flags; "No location set" finds things you still need to
-  sort), **category** and **tag**. Filters you set show as chips under the search box; tap a chip's ✕ to remove it.
+  sort), **category**, **tag** and **reading status**. Filters you set show as chips under the search box; tap a chip's ✕ to remove it.
 - The **↑↓ button** sorts: recently added, title, author or year.
 - The button next to it switches between **covers** and a **list**.
+- Books you are reading, have read or didn't finish show a small chip with their status.
 - **Location** can be a country (picked from the list; its flag shows, e.g. 🇹🇷 Turkey) or anything else ("Living room").
 - **Changing many at once:**
   1. Tap **Select**, then tap items, or use **Select all shown** after filtering.
-  2. Then set the location or category, add or remove a tag, move them to the wishlist, or delete them.
+  2. Then set the location, category or reading status, add or remove a tag, move them to the wishlist, or delete
+     them.
 
 ### A book's page
 
 Tap anything in your library to open it.
 
 - **Edit** changes the details, including an optional **English title** for books in another language (it shows under
-  the title and can be searched).
+  the title and can be searched), and the **reading status**: Read, Currently reading, Not read or Did not finish.
+  Books you've read can get the **date read**. CDs, records and wishlist items have no reading status.
 - **Lending:** tap **Lend it** and type who has it. When it comes back, tap **It's back**.
 - **Copies:** use − and + next to Copies.
 - **Look up again** fills in details that are still missing.
@@ -129,7 +132,8 @@ Volumes are written as "Title, Vol. 2", so a series sorts together.
 ### Stats
 
 **Stats** shows how many books, CDs and so on you own, how many copies and how many are lent out, how many you added
-each month, and your collection by language, location and category. Wishlist items don't count.
+each month, how many books you've read, and your collection by language, location, category and reading status.
+Wishlist items don't count.
 
 ## 5. Friends
 

@@ -8,7 +8,7 @@
  */
 import { checkFile, createSpreadsheetFile, findAppSpreadsheets, readAppConfig, writeAppConfig } from '../google/drive';
 import { batchGetValues, batchUpdate, getHeaderBySheetId, getSheets, type Request, type SheetInfo } from '../google/sheets';
-import { bookToRow, CELL_FIELDS, coverPreviewFormula, fieldCell, resolveColumns, rowsToBooks, type ColumnTag } from './mapping';
+import { bookToRow, CELL_FIELDS, choiceValidation, coverPreviewFormula, fieldCell, resolveColumns, rowsToBooks, type ColumnTag } from './mapping';
 import {
   BOOKS_TAB,
   FIELDS,
@@ -118,9 +118,22 @@ function widthRequest(sheetId: number, index: number, key: FieldKey): Request | 
   };
 }
 
-/** Set the column format so hand-typed ISBNs stay text and dates look like dates. */
+/** A dropdown on the whole column below the header (e.g. read_status), so rows typed by hand get it too. */
+function columnChoiceRequest(sheetId: number, index: number, key: FieldKey, rowCount?: number): Request | null {
+  const def = FIELD_BY_KEY.get(key);
+  if (def?.kind !== 'choice') return null;
+  return {
+    setDataValidation: {
+      range: { sheetId, startRowIndex: 1, ...(rowCount ? { endRowIndex: rowCount } : {}), startColumnIndex: index, endColumnIndex: index + 1 },
+      rule: choiceValidation(def.choices ?? []),
+    },
+  };
+}
+
+/** Set the column format so hand-typed ISBNs stay text and dates look like dates (and choices are dropdowns). */
 function columnFormatRequest(sheetId: number, index: number, key: FieldKey, rowCount: number): Request | null {
   const kind = FIELD_BY_KEY.get(key)?.kind;
+  if (kind === 'choice') return columnChoiceRequest(sheetId, index, key, rowCount);
   const numberFormat =
     kind === 'isbn' ? { type: 'TEXT' } : kind === 'date' ? { type: 'DATE', pattern: 'yyyy-mm-dd' } : null;
   if (!numberFormat) return null;
@@ -273,6 +286,8 @@ function planLayout(info: SheetInfo, dataRowCount: number): LayoutPlan {
       requests.push(columnTagRequest(sheetId, c.index, c.field));
       const w = widthRequest(sheetId, c.index, c.field);
       if (w) requests.push(w);
+      const choice = columnChoiceRequest(sheetId, c.index, c.field);
+      if (choice) requests.push(choice);
       if (c.field === 'cover_preview' && dataRowCount > 0) {
         requests.push({
           repeatCell: {

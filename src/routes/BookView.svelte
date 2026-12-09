@@ -12,6 +12,7 @@
   import { formatIsbn13 } from '../lib/isbn';
   import { todayIso, type Book } from '../lib/types';
   import { locationFlag } from '../lib/countries';
+  import { formatDay, shownStatus } from '../lib/readStatus';
 
   // Own books are read from the library by id; a friend's book is passed in and shown read-only.
   let {
@@ -100,6 +101,7 @@
         <div class="row badges">
           {#if book.wishlist}<span class="chip warn">{t.wishlist}</span>{/if}
           {#if book.category}<span class="chip">{book.category}</span>{/if}
+          {#if shownStatus(book)}<span class="chip">{t.readStatusNames[book.read_status]}{book.read_status === 'Read' && book.date_read ? ` · ${formatDay(book.date_read)}` : ''}</span>{/if}
           {#if book.lent_to}<span class="chip lent">{t.lentOut}</span>{/if}
           {#if book.needs_details || !book.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
         </div>

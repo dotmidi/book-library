@@ -1,5 +1,5 @@
 import Papa from 'papaparse';
-import { rowToBook, type ColumnMap } from './sheets/mapping';
+import { parseDate, rowToBook, type ColumnMap } from './sheets/mapping';
 import { matchHeader } from './sheets/schema';
 import type { Book } from './types';
 
@@ -11,6 +11,10 @@ export interface CsvParseResult {
   /** Header names that didn't match any field (ignored). */
   unknownHeaders: string[];
   matchedHeaders: string[];
+}
+
+function cell(row: unknown[], i: number | undefined): string {
+  return i === undefined ? '' : String(row[i] ?? '').trim();
 }
 
 /** Map CSV headers to fields. A file with no recognisable header is treated as a plain list of ISBNs. */
@@ -48,6 +52,11 @@ export function parseCsvText(text: string): CsvParseResult {
       return;
     }
     const b = r.book;
+    // A read date without a status means it was read (rowToBook already dropped dates for other statuses).
+    if (!b.read_status && cell(row, cols.date_read)) {
+      b.read_status = 'Read';
+      b.date_read = parseDate(row[cols.date_read!]);
+    }
     if (b.isbn13 && b.isbn13.length !== 13) {
       if (!b.title) {
         result.skipped.push(`Line ${lineNo}: "${b.isbn13}" is not a valid ISBN`);

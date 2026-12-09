@@ -3,6 +3,7 @@
   import { t } from '../lib/strings';
   import { locationFlag } from '../lib/countries';
   import { ITEM_KINDS, countKinds } from '../lib/categories';
+  import { READ_STATUSES, readable } from '../lib/readStatus';
 
   type Bar = { label: string; value: number };
 
@@ -28,10 +29,26 @@
   });
   const copies = $derived(books.reduce((n, b) => n + (b.copies || 1), 0));
   const lent = $derived(books.filter((b) => b.lent_to).length);
-  const figures = $derived([...kinds, { label: t.totalCopies, value: copies }, { label: t.lentOut, value: lent }]);
+  // Reading status only applies to things you read (not CDs or records).
+  const readables = $derived(books.filter(readable));
+  const readCount = $derived(readables.filter((b) => b.read_status === 'Read').length);
+  const figures = $derived([
+    ...kinds,
+    { label: t.totalCopies, value: copies },
+    { label: t.lentOut, value: lent },
+    ...(readables.length ? [{ label: t.readTotal, value: readCount }] : []),
+  ]);
   const byLanguage = $derived(countBy(books.map((b) => b.language)));
   const byLocation = $derived(countBy(books.map((b) => b.location)).map((x) => ({ ...x, label: `${locationFlag(x.label)} ${x.label}`.trim() })));
   const byCategory = $derived(countBy(books.map((b) => b.category)));
+  // Fixed order, empty statuses left out; shown once any status is set.
+  const byReadStatus = $derived(
+    readables.some((b) => b.read_status)
+      ? ([...READ_STATUSES, ''] as const)
+          .map((st) => ({ label: st ? t.readStatusNames[st] : t.unknown, value: readables.filter((b) => b.read_status === st).length }))
+          .filter((x) => x.value > 0)
+      : [],
+  );
 
   type Month = { key: string; short: string; long: string; year: string; value: number };
 
@@ -86,7 +103,7 @@
 
   <div class="groups">
     <!-- The headline numbers: one card, split by hairlines. -->
-    <dl class="card-plain figures">
+    <dl class="card-plain figures" style="--cols: {figures.length > 5 ? Math.ceil(figures.length / 2) : figures.length}">
       {#each figures as f (f.label)}
         <div class="figure">
           <dt>{f.label}</dt>
@@ -119,6 +136,7 @@
     {@render bars(t.byLanguage, 'stats-lang', byLanguage)}
     {@render bars(t.byLocation, 'stats-loc', byLocation)}
     {@render bars(t.byCategory, 'stats-cat', byCategory)}
+    {#if byReadStatus.length}{@render bars(t.byReadStatus, 'stats-status', byReadStatus)}{/if}
   </div>
 </div>
 
@@ -142,9 +160,17 @@
     padding: 0;
     overflow: hidden;
   }
+  /* Two across on phones, an odd last figure takes the full row. */
+  .figure:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
   @media (min-width: 560px) {
     .figures {
-      grid-template-columns: repeat(4, 1fr);
+      /* Up to five in one row, more in two even rows. */
+      grid-template-columns: repeat(var(--cols), 1fr);
+    }
+    .figure:last-child:nth-child(odd) {
+      grid-column: auto;
     }
   }
   .figure {

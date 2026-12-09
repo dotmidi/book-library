@@ -25,7 +25,8 @@ import { formatVolume } from '../volume';
 import { splitParallelTitle } from '../titles';
 import { defaultCategory } from '../categories';
 import { findCover } from '../lookup/covers';
-import { newId, todayIso, type Book } from '../types';
+import { emptyBook, newId, todayIso, type Book } from '../types';
+import { withReadRules } from '../readStatus';
 import * as db from './db';
 import { applyOps, coalesce, type Op } from './ops';
 
@@ -97,7 +98,8 @@ class Library {
 
     const cached = await db.getLibrary();
     if (cached) {
-      this.books = cached.books;
+      // Books cached by an older version lack newer fields (read_status, date_read…).
+      this.books = cached.books.map((b) => ({ ...emptyBook(), ...b }));
       this.spreadsheetId = cached.spreadsheetId;
       this.booksSheetId = cached.booksSheetId;
       this.warnings = cached.warnings ?? [];
@@ -271,6 +273,7 @@ class Library {
     b.date_added ||= todayIso();
     b.needs_details = b.needs_details || !b.title;
     b.category = defaultCategory(b);
+    Object.assign(b, withReadRules(b));
     Object.assign(b, this.tidyTitle(b));
     // Appended like in the sheet, so "recently added" sorting matches after a reload.
     this.books = [...this.books, b];
@@ -336,7 +339,8 @@ class Library {
     const i = this.books.findIndex((b) => b.id === id);
     if (i < 0) return;
     const before = $state.snapshot(this.books[i]) as Book;
-    const after: Book = { ...before, ...($state.snapshot(patch) as Partial<Book>), id };
+    // The read date only exists while the status is Read (also for bulk changes).
+    const after: Book = withReadRules({ ...before, ...($state.snapshot(patch) as Partial<Book>), id });
     if (after.title && after.needs_details && patch.needs_details === undefined && !before.title) after.needs_details = false;
     const fields = changedFields(before, after);
     if (!fields.length) return;

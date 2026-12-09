@@ -63,10 +63,10 @@ So a second device never creates a duplicate.
 ### The sheet
 
 **Tab `Books`**, frozen header row:
-`id, isbn13, isbn10, barcode, title, subtitle, title_en, authors, publisher, year, pages, language, cover_url, cover_preview, location, tags, category, notes, copies, lent_to, lent_since, date_added, needs_details, wishlist`
+`id, isbn13, isbn10, barcode, title, subtitle, title_en, authors, publisher, year, pages, language, cover_url, cover_preview, location, tags, category, read_status, date_read, notes, copies, lent_to, lent_since, date_added, needs_details, wishlist`
 
-**Schema version 3.** Version 2 added `barcode`, `category` and `wishlist`; version 3 added `title_en` (both Nov
-2026). Older sheets get missing columns appended automatically, without a warning, and `_meta.schema_version` is
+**Schema version 4.** Version 2 added `barcode`, `category` and `wishlist`; version 3 added `title_en` (both Nov
+2026); version 4 added `read_status` and `date_read` (Dec 2026). Older sheets get missing columns appended automatically, without a warning, and `_meta.schema_version` is
 bumped. Hidden tab `_friends` (code, name, added) holds your friend list; `_meta.display_name` is the name friends see.
 
 | Column | Format |
@@ -78,6 +78,8 @@ bumped. Hidden tab `_friends` (code, name, added) holds your friend list; `_meta
 | `barcode` | EAN-13/UPC-A of a non-book item (CD, vinyl); empty for books |
 | `title_en` | optional English title for a book in another language, typed by the user (never machine-translated) |
 | `category` | filled in automatically when empty: Book (ISBN or added by hand), Magazine (977 barcode), CD (other barcodes; MusicBrainz may say Vinyl, Cassette or DVD). Can be changed to Novel, Manga, Comic, Artbook, Non-fiction, Children's, Poetry, Other, or any text |
+| `read_status` | dropdown: Read, Currently reading, Not read, Did not finish, or empty. Hand-typed English, Dutch and Turkish words ("gelezen", "okundu", "dnf") are understood. The column is never named `status`: early sheets still have an old, unused `status` column. Ignored for wishlist items and music |
+| `date_read` | real date cell, only while `read_status` is Read; never filled in automatically |
 | `wishlist` | checkbox: on the wishlist, not owned yet (excluded from stats) |
 | `location` | free text; if it names a country (Turkey, Türkiye, Nederland…) the app shows its flag |
 | title volumes | normalised to "Title, Vol. 2" (`src/lib/volume.ts`) |

@@ -53,6 +53,16 @@ describe('outbox coalescing', () => {
 });
 
 describe('CSV import parsing', () => {
+  it('imports a read date without a status as Read, also for ISBN-only rows', () => {
+    const csv = 'Title,ISBN,Read status,Date read\nDune,,,2026-02-01\nEmma,,Did not finish,2026-02-02\n,9789750719387,,15-3-2026\n';
+    const r = parseCsvText(csv);
+    expect(r.books.map((b) => [b.title, b.read_status, b.date_read])).toEqual([
+      ['Dune', 'Read', '2026-02-01'],
+      ['Emma', 'Did not finish', ''],
+    ]);
+    expect(r.needLookup.map((b) => [b.read_status, b.date_read])).toEqual([['Read', '2026-03-15']]);
+  });
+
   it('maps headers by name and splits books from ISBN-only rows', () => {
     const csv = 'Title,Author,ISBN,Shelf,Price\nDe Avonden,Gerard Reve,,Woonkamer,10\n,,9789750719387,Zolder,\n,,,,5\n';
     const r = parseCsvText(csv);

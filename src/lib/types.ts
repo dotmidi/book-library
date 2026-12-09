@@ -1,3 +1,5 @@
+import type { ReadStatus } from './readStatus';
+
 /** One row of the Books tab. Field names match the sheet's column headers. */
 export interface Book {
   id: string;
@@ -29,6 +31,10 @@ export interface Book {
   needs_details: boolean;
   /** On the wishlist (not owned yet). */
   wishlist: boolean;
+  /** Read / Currently reading / Not read / Did not finish, or '' (not set). */
+  read_status: ReadStatus;
+  /** yyyy-mm-dd, only while read_status is Read; never filled in automatically. */
+  date_read: string;
 }
 
 export type BookField = keyof Book;
@@ -76,6 +82,8 @@ export function emptyBook(): Book {
     date_added: '',
     needs_details: false,
     wishlist: false,
+    read_status: '',
+    date_read: '',
   };
 }
 

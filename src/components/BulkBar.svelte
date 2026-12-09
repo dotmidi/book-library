@@ -5,21 +5,25 @@
   import { library } from '../lib/store/library.svelte';
   import { toast } from '../lib/toast.svelte';
   import { t } from '../lib/strings';
+  import { READ_STATUSES, readable, type ReadStatus } from '../lib/readStatus';
 
   let { ids, shelf, ondone }: { ids: string[]; shelf: 'owned' | 'wishlist'; ondone: () => void } = $props();
 
-  type Panel = '' | 'location' | 'category' | 'tag';
+  type Panel = '' | 'location' | 'category' | 'tag' | 'status';
   let panel = $state<Panel>('');
   let location = $state('');
   let category = $state('');
   let tagText = $state('');
+  let status = $state<ReadStatus>('');
+  // Reading status only applies to things you read: CDs, records and the like are skipped.
+  const readableIds = $derived(ids.filter((id) => { const b = library.get(id); return !!b && readable(b); }));
   let busy = $state(false);
 
-  async function run(fn: (id: string) => Promise<void>, message: string) {
-    if (!ids.length || busy) return;
+  async function run(fn: (id: string) => Promise<void>, message: string, only: string[] = ids) {
+    if (!only.length || busy) return;
     busy = true;
     try {
-      for (const id of [...ids]) await fn(id);
+      for (const id of [...only]) await fn(id);
       toast.show(message);
       panel = '';
       ondone();
@@ -30,6 +34,8 @@
 
   const setLocation = () => run((id) => library.update(id, { location: location.trim() }), t.bulkDone(ids.length));
   const setCategory = () => run((id) => library.update(id, { category: category.trim() }), t.bulkDone(ids.length));
+  // The read date is never filled in by bulk; leaving Read clears it (library.update enforces that).
+  const setStatus = () => run((id) => library.update(id, { read_status: status }), t.bulkDone(readableIds.length), readableIds);
   function addTag() {
     const tag = tagText.trim();
     if (!tag) return;
@@ -66,6 +72,15 @@
       <CategoryPicker id="bulk-cat" bind:value={category} />
       <div class="row"><button class="primary" disabled={busy} onclick={setCategory}>{t.apply}</button><button onclick={() => (panel = '')}>{t.cancel}</button></div>
     </div>
+  {:else if panel === 'status'}
+    <div class="panel">
+      <label for="bulk-status">{t.setStatusFor(readableIds.length)}</label>
+      <select id="bulk-status" bind:value={status}>
+        <option value="">{t.readStatusNames['']}</option>
+        {#each READ_STATUSES as s (s)}<option value={s}>{t.readStatusNames[s]}</option>{/each}
+      </select>
+      <div class="row"><button class="primary" disabled={busy} onclick={setStatus}>{t.apply}</button><button onclick={() => (panel = '')}>{t.cancel}</button></div>
+    </div>
   {:else if panel === 'tag'}
     <div class="panel">
       <label for="bulk-tag">{t.tagFor(ids.length)}</label>
@@ -83,6 +98,7 @@
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'location')}>{t.fieldLabels.location}</button>
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'category')}>{t.fieldLabels.category}</button>
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'tag')}>{t.fieldLabels.tags}</button>
+      {#if shelf === 'owned'}<button class="small" disabled={!readableIds.length} onclick={() => (panel = 'status')}>{t.statusShort}</button>{/if}
       <button class="small" disabled={!ids.length || busy} onclick={moveShelf}>{shelf === 'owned' ? t.toWishlist : t.boughtIt}</button>
       <ConfirmButton class="small danger" disabled={!ids.length || busy} label={t.deleteBook} confirmLabel={t.confirmDelete} onconfirm={remove} />
     </div>

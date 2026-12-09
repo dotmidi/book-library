@@ -6,6 +6,7 @@
   import type { Book } from '../lib/types';
   import { locationFlag } from '../lib/countries';
   import { countKinds } from '../lib/categories';
+  import { BADGE_STATUSES, READ_STATUSES, readable, shownStatus } from '../lib/readStatus';
 
   let {
     books,
@@ -46,6 +47,7 @@
   let location = $state(load<string>('loc', ''));
   let category = $state(load<string>('cat', ''));
   let tag = $state(load<string>('tag', ''));
+  let status = $state(load<string>('status', ''));
   let shelf = $state<Shelf>(load<Shelf>('shelf', 'owned'));
   let sort = $state<Sort>(load<Sort>('sort', 'recent', true));
   let view = $state<View>(load<View>('view', 'grid', true));
@@ -61,6 +63,7 @@
     persist('loc', location);
     persist('cat', category);
     persist('tag', tag);
+    persist('status', status);
     persist('shelf', shelf);
     persist('sort', sort, true);
     persist('view', view, true);
@@ -72,7 +75,10 @@
   const locations = $derived(uniqueSorted(shelfBooks.map((b) => b.location)));
   const categories = $derived(uniqueSorted(shelfBooks.map((b) => b.category)));
   const tags = $derived(uniqueSorted(shelfBooks.flatMap((b) => b.tags)));
-  const filtersOn = $derived(Boolean(query || location || category || tag));
+  // Reading status only applies to owned things you read (not the wishlist, not music).
+  const hasStatusFilter = $derived(shelf === 'owned' && shelfBooks.some(readable));
+  const statusOn = $derived(hasStatusFilter ? status : '');
+  const filtersOn = $derived(Boolean(query || location || category || tag || statusOn));
   let panel = $state(false);
 
   /** Filters you've set, as removable chips under the search box. */
@@ -81,6 +87,7 @@
       location && { key: 'loc', label: location === NONE ? t.noLocation : location, clear: () => (location = '') },
       category && { key: 'cat', label: category === NONE ? t.noCategory : category, clear: () => (category = '') },
       tag && { key: 'tag', label: tag, clear: () => (tag = '') },
+      statusOn && { key: 'status', label: statusOn === NONE ? t.noStatus : t.readStatusNames[statusOn], clear: () => (status = '') },
     ].filter((f): f is { key: string; label: string; clear: () => string } => !!f),
   );
   const activeCount = $derived(activeFilters.length);
@@ -92,7 +99,8 @@
         matchesQuery(b, query) &&
         (!location || (location === NONE ? !b.location : eq(b.location, location))) &&
         (!category || (category === NONE ? !b.category : eq(b.category, category))) &&
-        (!tag || b.tags.some((x) => eq(x, tag))),
+        (!tag || b.tags.some((x) => eq(x, tag))) &&
+        (!statusOn || (statusOn === NONE ? readable(b) && !shownStatus(b) : shownStatus(b) === statusOn)),
     );
     const cmp: Record<Sort, (a: Book, b: Book) => number> = {
       recent: (a, b) => (b.date_added || '').localeCompare(a.date_added || ''),
@@ -111,6 +119,7 @@
     location = '';
     category = '';
     tag = '';
+    status = '';
   }
 
   function toggle(id: string) {
@@ -162,7 +171,7 @@
       {/if}
     </div>
   {:else}
-    <!-- Search, then Filter (location, category, tag), Sort, and the grid/list switch. -->
+    <!-- Search, then Filter (location, category, tag, status), Sort, and the grid/list switch. -->
     <div class="toolbar">
       <label class="visually-hidden" for="{storagePrefix}-q">{t.searchPlaceholder}</label>
       <input id="{storagePrefix}-q" type="search" bind:value={query} placeholder={t.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
@@ -221,6 +230,16 @@
             </select>
           </li>
         {/if}
+        {#if hasStatusFilter}
+          <li class="list-row">
+            <label class="grow" for="{storagePrefix}-status">{t.statusShort}</label>
+            <select id="{storagePrefix}-status" bind:value={status}>
+              <option value="">{t.all}</option>
+              {#each READ_STATUSES as st (st)}<option value={st}>{t.readStatusNames[st]}</option>{/each}
+              <option value={NONE}>{t.noStatus}</option>
+            </select>
+          </li>
+        {/if}
       </ul>
     {/if}
 
@@ -243,6 +262,7 @@
     {#snippet badges(b: Book, long: boolean)}
       {#if long && b.location}<span class="chip">{b.location}</span>{/if}
       {#if b.category}<span class="chip">{b.category}</span>{/if}
+      {#if BADGE_STATUSES.includes(shownStatus(b))}<span class="chip">{t.readStatusNames[b.read_status]}</span>{/if}
       {#if b.lent_to}<span class="chip lent">{long ? t.lentTo(b.lent_to, '') : t.lentOut}</span>{/if}
       {#if b.needs_details || !b.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
       {#if b.copies > 1}<span class="chip">×{b.copies}</span>{/if}

@@ -5,6 +5,7 @@
 import { isbnFromCell, isValidIsbn10, isValidIsbn13, isbn10to13, isbn13to10 } from '../isbn';
 import { emptyBook, newId, type Book, type BookField } from '../types';
 import { languageName } from '../languages';
+import { parseReadStatus, withReadRules } from '../readStatus';
 import { FIELDS, FIELD_BY_KEY, columnLetter, matchHeader, type FieldDef, type FieldKey } from './schema';
 
 export type ColumnMap = Partial<Record<FieldKey, number>>;
@@ -173,8 +174,12 @@ export function rowToBook(row: unknown[], cols: ColumnMap): ParsedRow {
       case 'bool':
         (book[key] as boolean) = parseBool(v);
         break;
+      case 'choice':
+        (book[key] as string) = parseReadStatus(v);
+        break;
     }
   }
+  Object.assign(book, withReadRules(book));
 
   // Fill in the missing ISBN form when one is valid.
   if (!book.isbn13 && isValidIsbn10(book.isbn10)) book.isbn13 = isbn10to13(book.isbn10);
@@ -250,7 +255,7 @@ export function rowsToBooks(rows: unknown[][], cols: ColumnMap, firstRowIndex = 
 export interface CellData {
   userEnteredValue?: { stringValue?: string; numberValue?: number; boolValue?: boolean; formulaValue?: string };
   userEnteredFormat?: { numberFormat: { type: string; pattern?: string } };
-  dataValidation?: { condition: { type: string } };
+  dataValidation?: { condition: { type: string; values?: { userEnteredValue: string }[] }; showCustomUi?: boolean; strict?: boolean };
 }
 
 /** Field mask for every cell write, so formats/validation are set or cleared consistently. */
@@ -262,6 +267,14 @@ const DATE_FORMAT = { numberFormat: { type: 'DATE', pattern: 'yyyy-mm-dd' } };
 export function coverPreviewFormula(coverColumnIndex: number): string {
   const L = columnLetter(coverColumnIndex);
   return `=IFERROR(IMAGE(INDEX(${L}:${L},ROW())),"")`;
+}
+
+/**
+ * Dropdown rule for a 'choice' column. Not strict, so a hand-typed "gelezen" is
+ * still accepted (and read loosely); the app writes the exact values.
+ */
+export function choiceValidation(choices: readonly string[]): NonNullable<CellData['dataValidation']> {
+  return { condition: { type: 'ONE_OF_LIST', values: choices.map((c) => ({ userEnteredValue: c })) }, showCustomUi: true, strict: false };
 }
 
 /** Cell for one field. Strings are always stringValue, so text starting with "=" never becomes a formula. */
@@ -289,6 +302,11 @@ export function fieldCell(key: FieldKey, book: Book, cols: ColumnMap): CellData 
     }
     case 'bool':
       return { userEnteredValue: { boolValue: Boolean(v) }, dataValidation: { condition: { type: 'BOOLEAN' } } };
+    case 'choice': {
+      // Always send the rule: CELL_FIELDS includes dataValidation, so a write without it would remove the dropdown.
+      const dataValidation = choiceValidation(def.choices ?? []);
+      return v ? { userEnteredValue: { stringValue: String(v) }, dataValidation } : { dataValidation };
+    }
     case 'text':
     default:
       return v ? { userEnteredValue: { stringValue: String(v) } } : {};

@@ -78,6 +78,8 @@ class Importer {
           category: b.category || looked.category,
           tags: b.tags,
           notes: b.notes,
+          read_status: b.read_status,
+          date_read: b.date_read,
           copies: b.copies,
           date_added: b.date_added,
           wishlist: wishlist || b.wishlist,

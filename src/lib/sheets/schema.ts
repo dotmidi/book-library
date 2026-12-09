@@ -1,6 +1,7 @@
 import type { BookField } from '../types';
+import { READ_STATUSES } from '../readStatus';
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 export const SPREADSHEET_TITLE = 'Shelfkeeper';
 export const BOOKS_TAB = 'Books';
 export const META_TAB = '_meta';
@@ -15,7 +16,7 @@ export const APP_PROPERTY = 'bookLibrary';
 
 export type FieldKey = BookField | 'cover_preview';
 
-export type FieldKind = 'text' | 'isbn' | 'code' | 'list' | 'int' | 'date' | 'bool' | 'formula';
+export type FieldKind = 'text' | 'isbn' | 'code' | 'list' | 'int' | 'date' | 'bool' | 'formula' | 'choice';
 
 export interface FieldDef {
   key: FieldKey;
@@ -28,6 +29,8 @@ export interface FieldDef {
   width?: number;
   /** Schema version that introduced the field (missing newer columns are added silently). */
   since?: number;
+  /** Allowed values of a 'choice' field: a dropdown in the sheet. */
+  choices?: readonly string[];
 }
 
 /** Column order for a brand-new sheet. Existing sheets may be in any order. */
@@ -49,6 +52,9 @@ export const FIELDS: FieldDef[] = [
   { key: 'location', kind: 'text', aliases: ['locatie', 'plaats', 'kast', 'shelf', 'konum', 'yer', 'raf'], width: 120 },
   { key: 'tags', kind: 'list', sep: ', ', aliases: ['tag', 'labels', 'etiketten', 'etiket', 'genre'], width: 140 },
   { key: 'category', kind: 'text', aliases: ['categories', 'categorie', 'kategori', 'type', 'format', 'soort', 'tur'], width: 100, since: 2 },
+  // Never named or aliased "status"/"durum": early sheets still have an old tagged status column (see readStatus.ts).
+  { key: 'read_status', kind: 'choice', choices: READ_STATUSES, aliases: ['read status', 'reading status', 'leesstatus', 'okuma durumu'], width: 130, since: 4 },
+  { key: 'date_read', kind: 'date', aliases: ['date read', 'read date', 'read on', 'date finished', 'gelezen op', 'datum gelezen', 'okunma tarihi'], width: 100, since: 4 },
   { key: 'notes', kind: 'text', aliases: ['note', 'notities', 'opmerkingen', 'notlar', 'not', 'comments'], width: 200 },
   { key: 'copies', kind: 'int', aliases: ['copy', 'aantal', 'exemplaren', 'adet', 'quantity', 'qty'], width: 60 },
   { key: 'lent_to', kind: 'text', aliases: ['lent', 'uitgeleend aan', 'borrower', 'odunc'], width: 110 },

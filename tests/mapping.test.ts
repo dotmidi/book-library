@@ -175,6 +175,49 @@ describe('rowToBook / rowsToBooks', () => {
     expect('status' in b).toBe(false);
   });
 
+  it('keeps the old "status" column apart from the new read_status column', () => {
+    // An early sheet: tagged old status column, and read_status added later at the end.
+    const header = ['id', 'title', 'status', 'lent_to', 'read_status', 'date_read'];
+    const r = resolveColumns(header, [
+      { field: 'status', columnIndex: 2 },
+      { field: 'read_status', columnIndex: 4 },
+    ]);
+    expect(r.columns.read_status).toBe(4);
+    expect(r.columns.date_read).toBe(5);
+    expect(Object.values(r.columns)).not.toContain(2);
+    const b = rowToBook(['x1', 'Dune', 'lent', 'Ayşe', 'Read', '2026-03-01'], r.columns).book!;
+    expect(b).toMatchObject({ title: 'Dune', lent_to: 'Ayşe', read_status: 'Read', date_read: '2026-03-01' });
+    // Untagged: a header called just "status" or "durum" must never become read_status.
+    expect(matchHeader('status')).toBeNull();
+    expect(matchHeader('Durum')).toBeNull();
+    expect(matchHeader('Read status')).toBe('read_status');
+    expect(matchHeader('Date read')).toBe('date_read');
+  });
+
+  it('reads hand-typed reading statuses loosely and drops dates that do not belong', () => {
+    const cols = colsFor(STANDARD_HEADER);
+    const read = (read_status: unknown, date_read: unknown = '') =>
+      rowToBook(rowFor(STANDARD_HEADER, { title: 'X', read_status, date_read }), cols).book!;
+    expect(read('gelezen', '1-3-2026')).toMatchObject({ read_status: 'Read', date_read: '2026-03-01' });
+    expect(read('Okundu').read_status).toBe('Read');
+    expect(read('bezig').read_status).toBe('Currently reading');
+    expect(read('DNF', '2026-03-01')).toMatchObject({ read_status: 'Did not finish', date_read: '' });
+    expect(read('niet gelezen').read_status).toBe('Not read');
+    expect(read('something else').read_status).toBe('');
+    expect(read('', '2026-03-01').date_read).toBe('');
+  });
+
+  it('writes read_status with its dropdown every time, also when empty', () => {
+    const cols = colsFor(STANDARD_HEADER);
+    const set = fieldCell('read_status', { ...emptyBook(), read_status: 'Read' }, cols);
+    expect(set.userEnteredValue).toEqual({ stringValue: 'Read' });
+    expect(set.dataValidation?.condition.type).toBe('ONE_OF_LIST');
+    expect(set.dataValidation?.condition.values?.map((v) => v.userEnteredValue)).toEqual(['Read', 'Currently reading', 'Not read', 'Did not finish']);
+    const empty = fieldCell('read_status', emptyBook(), cols);
+    expect(empty.userEnteredValue).toBeUndefined();
+    expect(empty.dataValidation?.condition.type).toBe('ONE_OF_LIST');
+  });
+
   it('moves an ISBN-10 typed into the isbn13 column', () => {
     const b = rowToBook(rowFor(STANDARD_HEADER, { isbn13: '0140328726' }), cols).book!;
     expect(b.isbn13).toBe('9780140328721');

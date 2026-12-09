@@ -8,6 +8,7 @@
   import LocationInput from './LocationInput.svelte';
   import CategoryPicker from './CategoryPicker.svelte';
   import { todayIso, type Book } from '../lib/types';
+  import { READ_STATUSES, readable } from '../lib/readStatus';
 
   let {
     book,
@@ -41,6 +42,8 @@
   const authors = $derived(uniqueSorted(library.books.flatMap((b) => b.authors)));
   const publishers = $derived(uniqueSorted(library.books.map((b) => b.publisher)));
   const languages = $derived(uniqueSorted([...COMMON_LANGUAGES, ...library.books.map((b) => b.language)]));
+  // Wishlist items and music (CDs, records…) have no reading status.
+  const hasStatus = $derived(!f.wishlist && readable({ category: f.category, barcode: f.barcode, isbn13: f.isbnText.trim() }));
   const uid = Math.random().toString(36).slice(2, 8);
 
   function toInt(s: string): number | null {
@@ -89,6 +92,9 @@
       lent_to: f.lent_to.trim(),
       // Keep the original lending date; start one when a name is newly filled in.
       lent_since: f.lent_to.trim() ? f.lent_since || todayIso() : '',
+      read_status: hasStatus ? f.read_status : '',
+      // Only a Read book has a read date (never filled in for you).
+      date_read: hasStatus && f.read_status === 'Read' ? f.date_read : '',
     };
     out.needs_details = !out.title;
     busy = true;
@@ -115,6 +121,23 @@
     <span class="label" id="category-{uid}-label">{t.fieldLabels.category}</span>
     <CategoryPicker id="category-{uid}" bind:value={f.category} />
   </div>
+  {#if hasStatus}
+    <div class="grid2">
+      <div class="field">
+        <label for="status-{uid}">{t.fieldLabels.read_status}</label>
+        <select id="status-{uid}" bind:value={f.read_status} onchange={() => f.read_status !== 'Read' && (f.date_read = '')}>
+          <option value="">{t.readStatusNames['']}</option>
+          {#each READ_STATUSES as s (s)}<option value={s}>{t.readStatusNames[s]}</option>{/each}
+        </select>
+      </div>
+      {#if f.read_status === 'Read'}
+        <div class="field">
+          <label for="dateread-{uid}">{t.fieldLabels.date_read}</label>
+          <input id="dateread-{uid}" type="date" bind:value={f.date_read} />
+        </div>
+      {/if}
+    </div>
+  {/if}
   <div class="grid2">
     <div class="field">
       <label for="location-{uid}">{t.fieldLabels.location}</label>
