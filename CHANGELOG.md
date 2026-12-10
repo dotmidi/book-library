@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.2 — 2026-12-10
+- "Add all missing to wishlist" now says how many it added
+
 ## 1.12.1 — 2026-12-10
 - Fewer failed lookups when adding many books
 

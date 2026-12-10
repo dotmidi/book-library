@@ -146,8 +146,10 @@
   async function addAllMissing() {
     busy = true;
     try {
-      for (const tile of missing) await addToWishlist(tile);
-      toast.show(t.addedToWishlist(missing.length));
+      // Count first: each one added stops being "missing", so missing.length is 0 afterwards.
+      const todo = [...missing];
+      for (const tile of todo) await addToWishlist(tile);
+      toast.show(t.addedToWishlist(todo.length));
     } finally {
       busy = false;
     }
