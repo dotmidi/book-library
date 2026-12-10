@@ -7,11 +7,10 @@ import type { BookMetadata } from '../types';
 import { fold } from '../search';
 import { isValidIsbn13, isbn10to13, isValidIsbn10 } from '../isbn';
 import { languageName } from '../languages';
-import { coverUrlFromId, openLibraryThrottle } from './openlibrary';
+import { coverUrlFromId } from './openlibrary';
 import { extractYear } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 
-const googleThrottle = new Throttle(300);
 
 function words(s: string): string[] {
   return fold(s)
@@ -82,7 +81,7 @@ async function openLibrarySearch(title: string, author: string): Promise<BookMet
     fields: 'title,subtitle,author_name,isbn,cover_i,publisher,first_publish_year,language,number_of_pages_median',
   });
   if (author) p.set('author', author);
-  const res = await openLibraryThrottle.fetch(`https://openlibrary.org/search.json?${p}`);
+  const res = await limits.openLibrary.fetch(`https://openlibrary.org/search.json?${p}`);
   if (!res.ok) return [];
   return mapOLSearch(((await res.json()) as { docs?: OLDoc[] }).docs);
 }
@@ -91,7 +90,7 @@ async function googleSearch(title: string, author: string, apiKey: string): Prom
   const q = `intitle:"${title.replace(/"/g, '')}"` + (author ? ` inauthor:"${author.replace(/"/g, '')}"` : '');
   const p = new URLSearchParams({ q, maxResults: '5' });
   if (apiKey) p.set('key', apiKey);
-  const res = await googleThrottle.fetch(`https://www.googleapis.com/books/v1/volumes?${p}`);
+  const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${p}`);
   if (!res.ok) return [];
   const json = (await res.json()) as {
     items?: {

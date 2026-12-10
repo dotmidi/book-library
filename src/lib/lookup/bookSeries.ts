@@ -6,7 +6,8 @@
  *   /search.json?q=series_key:<id> → the books in the series, with positions and covers
  */
 import { getLookup, putLookup } from '../store/db';
-import { coverUrlFromId, openLibraryThrottle } from './openlibrary';
+import { coverUrlFromId } from './openlibrary';
+import { limits } from './limits';
 
 export interface SeriesBook {
   position: number;
@@ -32,7 +33,7 @@ interface SearchDoc {
 }
 
 const get = async <T>(url: string): Promise<T | null> => {
-  const res = await openLibraryThrottle.fetch(url);
+  const res = await limits.openLibrary.fetch(url);
   return res.ok ? ((await res.json()) as T) : null;
 };
 

@@ -1,7 +1,7 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { extractYear, type MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 
 interface GBVolumeInfo {
   title?: string;
@@ -42,13 +42,12 @@ export function mapGoogleBooks(isbn13: string, items: { volumeInfo?: GBVolumeInf
 export class GoogleBooksProvider implements MetadataProvider {
   id = 'googlebooks';
   name = 'Google Books';
-  private throttle = new Throttle(250);
   constructor(private apiKey: string) {}
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
     const params = new URLSearchParams({ q: `isbn:${isbn13}`, maxResults: '5' });
     if (this.apiKey) params.set('key', this.apiKey);
-    const res = await this.throttle.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, {}, signal);
+    const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`, {}, signal);
     if (res.status === 404) return null;
     const json = (await res.json()) as { items?: { volumeInfo?: GBVolumeInfo }[] };
     return mapGoogleBooks(isbn13, json.items);

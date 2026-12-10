@@ -9,7 +9,7 @@
  */
 import { config } from '../config';
 import { parseVolume, seriesKey, titleKind, type EditionKind } from '../series';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 import { getLookup, putLookup } from '../store/db';
 
 export interface SeriesCandidate {
@@ -30,8 +30,6 @@ export interface VolumeInfo {
   published: string;
 }
 
-const anilist = new Throttle(2100); // AniList allows 30 requests/minute
-const google = new Throttle(300);
 
 interface AniListMedia {
   id: number;
@@ -55,7 +53,7 @@ export function mapAniList(media: AniListMedia[]): SeriesCandidate[] {
 
 export async function searchAniList(name: string): Promise<SeriesCandidate[]> {
   const query = `query($s:String){Page(perPage:6){media(search:$s,type:MANGA){id title{english romaji} format status volumes staff(perPage:4){nodes{name{full}}}}}}`;
-  const res = await anilist.fetch('https://graphql.anilist.co', {
+  const res = await limits.anilist.fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ query, variables: { s: name } }),
@@ -144,7 +142,7 @@ async function googlePage(q: string, lang: string | undefined, start: number): P
   const params = new URLSearchParams({ q, maxResults: '40', startIndex: String(start), printType: 'books' });
   if (lang) params.set('langRestrict', lang);
   if (config.booksApiKey) params.set('key', config.booksApiKey);
-  const res = await google.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`);
+  const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`);
   if (!res.ok) return [];
   return ((await res.json()) as { items?: GBItem[] }).items ?? [];
 }
@@ -213,12 +211,12 @@ export interface SeriesFacts {
 
 const DAY = 24 * 3600 * 1000;
 
-/** AniList + Google Books facts for a series, cached on this device (a week; a day if nothing was found). */
+/** AniList + Google Books facts for a series, cached on this device (two weeks; a day if nothing was found). */
 export async function seriesFacts(name: string, language: string, author = '', kind: EditionKind = '', force = false): Promise<SeriesFacts> {
   const cacheKey = `series6:${seriesKey(name)}:${language}:${seriesKey(author)}:${kind}`;
   if (!force) {
     const c = (await getLookup(cacheKey)) as unknown as { facts?: SeriesFacts } | undefined;
-    const maxAge = c?.facts?.volumes.length ? 7 * DAY : DAY;
+    const maxAge = c?.facts?.volumes.length ? 14 * DAY : DAY;
     if (c?.facts && Date.now() - c.facts.at < maxAge) return c.facts;
   }
   const [candidates, volumes] = await Promise.all([

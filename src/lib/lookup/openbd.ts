@@ -1,7 +1,7 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { catalogueName, extractYear, type MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 import { volumeTitle } from '../volume';
 
 /** openBD (Japan): free, no key, covers books sold in Japan. https://openbd.jp/ */
@@ -51,10 +51,9 @@ export class OpenBDProvider implements MetadataProvider {
   id = 'openbd';
   name = 'openBD';
   prefixes = ['9784'];
-  private throttle = new Throttle(500);
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
-    const res = await this.throttle.fetch(`https://api.openbd.jp/v1/get?isbn=${isbn13}`, {}, signal);
+    const res = await limits.openbd.fetch(`https://api.openbd.jp/v1/get?isbn=${isbn13}`, {}, signal);
     if (res.status === 404) return null;
     const json = (await res.json()) as (OpenBDRecord | null)[];
     return mapOpenBD(isbn13, json?.[0]);

@@ -1,9 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { isComplete, lookupIsbn, mergeMetadata } from '../src/lib/lookup/chain';
 import type { MetadataProvider } from '../src/lib/lookup/provider';
 import { mapOpenLibrary } from '../src/lib/lookup/openlibrary';
 import { mapGoogleBooks } from '../src/lib/lookup/googlebooks';
-import { Throttle } from '../src/lib/lookup/throttle';
+import { DailyQuota, QuotaUsedUpError, Throttle } from '../src/lib/lookup/throttle';
 import type { BookMetadata } from '../src/lib/types';
 
 const ISBN = '9780140328721';
@@ -194,5 +194,53 @@ describe('Throttle', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 503 })));
     await expect(th.fetch('https://openlibrary.org/x')).rejects.toThrow('HTTP 503');
     vi.unstubAllGlobals();
+  });
+
+  it('a refusal pauses the whole service, not just that request', async () => {
+    let now = 0;
+    const th = new Throttle(100, 3, () => now, async (ms) => {
+      now += ms;
+    });
+    const starts: [string, number][] = [];
+    const responses: Record<string, Response[]> = {
+      a: [new Response('', { status: 429, headers: { 'Retry-After': '10' } }), new Response('{}', { status: 200 })],
+      b: [new Response('{}', { status: 200 })],
+    };
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const k = url.endsWith('a') ? 'a' : 'b';
+      starts.push([k, now]);
+      return responses[k].shift()!;
+    }));
+    await Promise.all([th.fetch('https://x.org/a'), th.fetch('https://x.org/b')]);
+    // b was queued behind a's refusal, so it waits out the 10 s pause too.
+    expect(starts).toEqual([['a', 0], ['b', 10000], ['a', 10100]]);
+    vi.unstubAllGlobals();
+  });
+
+  describe('daily allowance', () => {
+    const store = new Map<string, string>();
+    beforeEach(() => {
+      store.clear();
+      vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const quota = () => new DailyQuota('q', /per day|dailyLimit/i);
+
+    it('stops at once when the day is used up, and asks no more today', async () => {
+      const th = new Throttle(0, 3, () => 0, async () => {}, quota());
+      const fetchMock = vi.fn(async () => new Response("Quota exceeded for quota metric 'Queries' and limit 'Queries per day'", { status: 429 }));
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(th.fetch('https://www.googleapis.com/books/v1/volumes')).rejects.toBeInstanceOf(QuotaUsedUpError);
+      await expect(th.fetch('https://www.googleapis.com/books/v1/volumes')).rejects.toBeInstanceOf(QuotaUsedUpError);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('a per-minute limit is only waited out', async () => {
+      const th = new Throttle(0, 3, () => 0, async () => {}, quota());
+      const responses = [new Response("Quota exceeded for quota metric 'Queries' and limit 'Queries per minute'", { status: 429 }), new Response('{}', { status: 200 })];
+      vi.stubGlobal('fetch', vi.fn(async () => responses.shift()!));
+      expect((await th.fetch('https://www.googleapis.com/books/v1/volumes')).status).toBe(200);
+      expect(store.size).toBe(0);
+    });
   });
 });

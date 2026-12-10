@@ -10,7 +10,8 @@ import { languageCode } from '../languages';
 import { todayIso } from '../types';
 import { formatVolume } from '../volume';
 import { isValidIsbn13 } from '../isbn';
-import { coverUrlFromId, openLibraryThrottle } from './openlibrary';
+import { coverUrlFromId } from './openlibrary';
+import { limits } from './limits';
 import { pickCandidate, seriesFacts, type SeriesCandidate } from './seriesInfo';
 import type { SeriesResult } from './seriesResults';
 
@@ -78,7 +79,7 @@ async function openLibrarySeries(s: SeriesResult): Promise<PickVolume[]> {
   // Editions in the series' language first.
   const lang = languageCode(s.language);
   if (lang) p.set('lang', lang);
-  const res = await openLibraryThrottle.fetch(`https://openlibrary.org/search.json?${p}`);
+  const res = await limits.openLibrary.fetch(`https://openlibrary.org/search.json?${p}`);
   if (!res.ok) return [];
   return mapOLSeriesBooks(s.olKey, ((await res.json()) as { docs?: OLSeriesDoc[] }).docs ?? []);
 }

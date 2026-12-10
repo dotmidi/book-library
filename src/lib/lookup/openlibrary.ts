@@ -1,10 +1,9 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { extractYear, type MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 
 /** Open Library asks for ≤1 request/second; this is shared by every OL call in the app. */
-export const openLibraryThrottle = new Throttle(1000);
 
 interface OLData {
   title?: string;
@@ -55,7 +54,7 @@ export function mapOpenLibrary(isbn13: string, data: OLData | undefined, details
 export class OpenLibraryProvider implements MetadataProvider {
   id = 'openlibrary';
   name = 'Open Library';
-  constructor(private throttle = openLibraryThrottle) {}
+  private throttle = limits.openLibrary;
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
     const key = `ISBN:${isbn13}`;

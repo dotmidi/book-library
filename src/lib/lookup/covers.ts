@@ -17,7 +17,7 @@ import { config } from '../config';
 import { isbn13to10 } from '../isbn';
 import { parseVolume, seriesKey } from '../series';
 import { getLookup, putLookup } from '../store/db';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 
 export function sharpCover(url: string): string {
   // Open Library: the large size instead of the 180-px medium one.
@@ -61,7 +61,6 @@ interface GBCoverItem {
   volumeInfo?: { title?: string; subtitle?: string; imageLinks?: { thumbnail?: string } };
 }
 
-const google = new Throttle(400);
 
 const letters = (s: string) => seriesKey(s).replace(/ /g, '');
 
@@ -95,7 +94,7 @@ async function googleCover(title: string, author: string): Promise<string> {
   if (!query) return '';
   const params = new URLSearchParams({ q: query.q, maxResults: '10', printType: 'books' });
   if (config.booksApiKey) params.set('key', config.booksApiKey);
-  const res = await google.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`);
+  const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`);
   if (!res.ok) return '';
   const items = ((await res.json()) as { items?: GBCoverItem[] }).items ?? [];
   const hit = items.find((i) => i.volumeInfo?.imageLinks?.thumbnail && query.matches([i.volumeInfo.title, i.volumeInfo.subtitle].filter(Boolean).join(' ')));

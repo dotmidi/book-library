@@ -10,10 +10,10 @@ import { config } from '../config';
 import { isValidIsbn10, isValidIsbn13, isbn10to13 } from '../isbn';
 import { languageName } from '../languages';
 import { fold } from '../search';
-import { todayIso } from '../types';
-import { coverUrlFromId, openLibraryThrottle } from './openlibrary';
+import { coverUrlFromId } from './openlibrary';
+import { limits } from './limits';
 import { extractYear } from './provider';
-import { musicbrainzThrottle, musicCategory } from './musicbrainz';
+import { musicCategory } from './musicbrainz';
 
 export const PAGE_SIZE = 10;
 
@@ -81,37 +81,15 @@ export function mapGoogle(items: GBItem[] | undefined, offset = 0): TitleResult[
   });
 }
 
-const QUOTA_KEY = 'bl.googleQuotaUsedUp';
-
-/** Google's shared daily quota ran out today: skip Google Books until tomorrow. */
-export function googleQuotaUsedUp(): boolean {
-  try {
-    return localStorage.getItem(QUOTA_KEY) === todayIso();
-  } catch {
-    return false;
-  }
-}
-
-function markGoogleQuotaUsedUp() {
-  try {
-    localStorage.setItem(QUOTA_KEY, todayIso());
-  } catch {
-    /* private mode: just try again next time */
-  }
-}
-
 async function searchGoogle(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
-  if (googleQuotaUsedUp()) return [];
   const p = new URLSearchParams({ q: query, maxResults: String(PAGE_SIZE), startIndex: String(page * PAGE_SIZE), printType: 'books' });
   if (config.booksApiKey) p.set('key', config.booksApiKey);
-  // One plain request (no retries): a search is a single tap, and retrying a used-up quota wastes it.
-  const res = await fetch(`https://www.googleapis.com/books/v1/volumes?${p}`, { signal });
-  if (res.status === 429 || res.status === 403) {
-    const body = await res.text().catch(() => '');
-    if (/quota|rateLimitExceeded|dailyLimit/i.test(body)) markGoogleQuotaUsedUp();
-    return [];
-  }
-  if (!res.ok) return [];
+  // No retries: a search is a single tap, and the other searches still answer. A used-up day skips Google.
+  const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${p}`, {}, signal, 0).catch((e: Error) => {
+    if (e?.name === 'AbortError') throw e;
+    return null;
+  });
+  if (!res?.ok) return [];
   return mapGoogle(((await res.json()) as { items?: GBItem[] }).items, page * PAGE_SIZE);
 }
 
@@ -179,7 +157,7 @@ const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,ser
 
 async function searchOpenLibrary(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
   const p = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), fields: OL_FIELDS });
-  const res = await openLibraryThrottle.fetch(`https://openlibrary.org/search.json?${p}`, {}, signal);
+  const res = await limits.openLibrary.fetch(`https://openlibrary.org/search.json?${p}`, {}, signal);
   if (!res.ok) return [];
   return mapOpenLibrary(((await res.json()) as { docs?: OLDoc[] }).docs, page * PAGE_SIZE);
 }
@@ -222,7 +200,7 @@ async function searchMusicBrainz(query: string, page: number, signal?: AbortSign
   // Releases with a barcode only: those are things you can hold (and scan).
   const q = `release:(${query.replace(/[()"\\]/g, ' ')}) AND barcode:*`;
   const p = new URLSearchParams({ query: q, fmt: 'json', limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) });
-  const res = await musicbrainzThrottle.fetch(`https://musicbrainz.org/ws/2/release/?${p}`, { headers: { Accept: 'application/json' } }, signal);
+  const res = await limits.musicbrainz.fetch(`https://musicbrainz.org/ws/2/release/?${p}`, { headers: { Accept: 'application/json' } }, signal);
   if (!res.ok) return [];
   return mapMusicBrainzSearch(((await res.json()) as { releases?: MBRelease[] }).releases, page * PAGE_SIZE);
 }

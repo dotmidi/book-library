@@ -1,7 +1,7 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { catalogueName, extractPages, extractYear, type MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 import { volumeTitle } from '../volume';
 import { firstBlock, tagTexts } from './xml';
 
@@ -34,10 +34,9 @@ export class NdlProvider implements MetadataProvider {
   id = 'ndl';
   name = 'National Diet Library';
   prefixes = ['9784'];
-  private throttle = new Throttle(1000);
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
-    const res = await this.throttle.fetch(`https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${isbn13}&cnt=1`, {}, signal);
+    const res = await limits.ndl.fetch(`https://ndlsearch.ndl.go.jp/api/opensearch?isbn=${isbn13}&cnt=1`, {}, signal);
     if (res.status === 404) return null;
     return mapNdl(isbn13, await res.text());
   }

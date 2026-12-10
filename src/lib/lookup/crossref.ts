@@ -1,7 +1,7 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import type { MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 
 /** Crossref: free, no key. Mostly academic and art/museum books with DOIs. Last resort. */
 
@@ -40,10 +40,9 @@ export class CrossrefProvider implements MetadataProvider {
   id = 'crossref';
   name = 'Crossref';
   lastResort = true;
-  private throttle = new Throttle(1000);
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
-    const res = await this.throttle.fetch(`https://api.crossref.org/works?filter=isbn:${isbn13}&rows=3`, {}, signal);
+    const res = await limits.crossref.fetch(`https://api.crossref.org/works?filter=isbn:${isbn13}&rows=3`, {}, signal);
     if (res.status === 404) return null;
     const json = (await res.json()) as { message?: { items?: CrossrefItem[] } };
     return mapCrossref(isbn13, json.message?.items);

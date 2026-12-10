@@ -1,7 +1,7 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { catalogueName, extractPages, extractYear, type MetadataProvider } from './provider';
-import { Throttle } from './throttle';
+import { limits } from './limits';
 import { firstBlock, tagTexts } from './xml';
 
 /**
@@ -35,12 +35,11 @@ export class BnfProvider implements MetadataProvider {
   id = 'bnf';
   name = 'BnF';
   prefixes = ['9782', '97910'];
-  private throttle = new Throttle(1000);
 
   async lookup(isbn13: string, signal?: AbortSignal): Promise<BookMetadata | null> {
     const q = encodeURIComponent(`bib.isbn all "${isbn13}"`);
     const url = `https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&query=${q}&recordSchema=dublincore&maximumRecords=1`;
-    const res = await this.throttle.fetch(url, {}, signal);
+    const res = await limits.bnf.fetch(url, {}, signal);
     if (res.status === 404) return null;
     return mapBnf(isbn13, await res.text());
   }
