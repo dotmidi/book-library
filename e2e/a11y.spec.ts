@@ -94,12 +94,29 @@ test.describe('with a library', () => {
     ['stats', '#/stats'],
     ['more', '#/more'],
     ['friends', '#/friends'],
+    ['what\'s new', '#/whats-new'],
   ] as const) {
     test(name, async ({ page }) => {
       await open(page, hash);
       await expectNoViolations(page);
     });
   }
+
+  test('after an update: the message offers What\'s new', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('shelfkeeper-seen-version', '0.9.0'));
+    await page.reload();
+    await expect(page.locator('.toast')).toContainText(/^Updated to \d+\.\d+\.\d+/);
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'What’s new' }).click();
+    await expect(page.locator('main h1')).toHaveText('What’s new');
+  });
+
+  test('what\'s new, one version opened', async ({ page }) => {
+    await open(page, '#/whats-new');
+    await page.locator('summary').first().click();
+    await expect(page.locator('details').first()).toHaveAttribute('open', '');
+    await expectNoViolations(page);
+  });
 
   test('tap-twice delete, armed', async ({ page }) => {
     await open(page, '#/book/lent');

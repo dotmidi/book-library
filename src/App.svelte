@@ -5,6 +5,7 @@
   import { toast } from './lib/toast.svelte';
   import { titleSearch } from './lib/scan/titleSearch.svelte';
   import { t } from './lib/strings';
+  import { config } from './lib/config';
   import StatusBanner from './components/StatusBanner.svelte';
   import Welcome from './routes/Welcome.svelte';
   import LibraryPage from './routes/Library.svelte';
@@ -15,6 +16,7 @@
   import Stats from './routes/Stats.svelte';
   import More from './routes/More.svelte';
   import Import from './routes/Import.svelte';
+  import WhatsNew from './routes/WhatsNew.svelte';
   import Friends from './routes/Friends.svelte';
   import FriendLibrary from './routes/FriendLibrary.svelte';
 
@@ -31,7 +33,7 @@
       ? 'library'
       : route.name === 'new' || route.name === 'series'
         ? 'add'
-        : route.name === 'import'
+        : route.name === 'import' || route.name === 'whatsnew'
           ? 'more'
           : route.name === 'friend' || route.name === 'friendBook'
             ? 'friends'
@@ -71,6 +73,19 @@
       h.tabIndex = -1;
       h.focus({ preventScroll: true });
     });
+  });
+
+  // After an update, offer the What's new page once (not on the very first visit).
+  const SEEN_VERSION = 'shelfkeeper-seen-version';
+  let checkedVersion = false;
+  $effect(() => {
+    if (library.phase !== 'ready' || checkedVersion) return;
+    checkedVersion = true;
+    const seen = localStorage.getItem(SEEN_VERSION);
+    localStorage.setItem(SEEN_VERSION, config.version);
+    if (seen && seen !== config.version) {
+      toast.show(t.updatedTo(config.version), 10_000, { label: t.whatsNewTitle, run: () => (location.hash = '#/whats-new') });
+    }
   });
 
   // Leaving the Add tab ends a title search: coming back shows an empty field, so no old results.
@@ -118,6 +133,8 @@
       <More />
     {:else if route.name === 'import'}
       <Import />
+    {:else if route.name === 'whatsnew'}
+      <WhatsNew />
     {:else if route.name === 'friends'}
       <Friends />
     {:else if route.name === 'friend'}

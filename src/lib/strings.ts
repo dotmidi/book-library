@@ -235,6 +235,10 @@ export const t = {
   signOutPendingNote: (n: number) =>
     `${n} ${n === 1 ? 'change hasn’t' : 'changes haven’t'} been saved to your sheet yet. They stay on this device and are saved next time you sign in.`,
   version: (v: string) => `Version ${v}`,
+  whatsNewTitle: "What’s new",
+  smallFixes: 'Small fixes',
+  allDetailsOnGitHub: 'All details on GitHub',
+  updatedTo: (v: string) => `Updated to ${v}`,
 
   // import
   importTitle: 'Import from CSV',

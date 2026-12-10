@@ -5,7 +5,8 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const version = `${pkg.version}+${(process.env.GITHUB_SHA ?? 'dev').slice(0, 7)}`;
+// The version people see (and the GitHub release tag); see CHANGELOG.md.
+const version: string = pkg.version;
 
 // BASE_PATH is set by the GitHub Pages workflow (e.g. "/book-library/").
 // Locally it is "/".

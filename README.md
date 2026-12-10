@@ -214,9 +214,16 @@ On every push to `main`, `.github/workflows/deploy.yml`:
 1. runs the tests and the type check,
 2. builds with `BASE_PATH` from GitHub Pages,
 3. runs the accessibility check on that build,
-4. deploys to GitHub Pages.
+4. deploys to GitHub Pages,
+5. tags the version in `package.json` (`v1.11.0`) and makes a GitHub release from its `CHANGELOG.md` lines,
+   unless that version was already released.
 
 If any step fails, nothing is deployed.
+
+**Versions.** One version per deploy: the middle number for new features, the last for fixes, the first only
+when something stops working the old way. Before pushing, bump `version` in `package.json` and add a plain,
+short entry to the top of `CHANGELOG.md` (a test fails if they differ). The app shows the version on the More
+page, links it to What's new (made from `CHANGELOG.md`), and after an update offers that page once.
 
 One-time repo setup:
 

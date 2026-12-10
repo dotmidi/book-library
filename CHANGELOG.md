@@ -1,0 +1,91 @@
+# Changelog
+
+Each version is one deploy: the middle number goes up for new features, the last number for fixes.
+The first number only goes up when something stops working the old way (e.g. the sheet needs a
+manual change, or an older version of the app can't read it). This file is shown in the app
+("What's new") and used for the GitHub release notes, so write it for everyone: plain words,
+short bullets, no technical terms.
+Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
+`package.json` must match the newest entry (a test checks this).
+
+## 1.11.0 — 2026-12-10
+- Version numbers, and this What's new page
+
+## 1.10.0 — 2026-12-10
+- Easier to use with a screen reader, a keyboard or bigger text
+- Clearer colours and more even spacing
+- Messages at the bottom stay on screen longer
+- Better at spotting volume numbers in titles
+
+## 1.9.0 — 2026-12-09
+- Mark what you've read, are reading or gave up on
+- Filter your library by it, and see how many you've read in Stats
+
+## 1.8.0 — 2026-12-08
+- The app is now called Shelfkeeper
+
+## 1.7.0 — 2026-12-08
+- A fresh new look on every screen
+- Filter, sort and switch between covers and a list in your library
+- Search results group a series together, so you can add all its volumes at once
+
+## 1.6.0 — 2026-12-08
+- Search for a book by its title on the Add page
+
+## 1.5.0 — 2026-12-06
+- Items are sorted into books, CDs and magazines automatically
+- Square covers for CDs and records
+
+## 1.4.0 — 2026-11-21
+- Finds covers for more of your items
+
+## 1.3.0 — 2026-11-21
+- Sharper covers
+- Room for an English title
+- Volumes of a series get the same name
+
+## 1.2.0 — 2026-11-21
+- See every volume of a series on a book's page, and wishlist the ones you're missing
+
+## 1.1.11 — 2026-11-21
+- Country flags in the location filter
+
+## 1.1.10 — 2026-11-21
+- Tidier library tiles
+
+## 1.1.9 — 2026-11-21
+- Friends' libraries load faster
+
+## 1.1.8 — 2026-11-21
+- Long category names fit their tile
+
+## 1.1.7 — 2026-11-21
+- Pages no longer jump sideways
+
+## 1.1.6 — 2026-11-21
+- Selecting items no longer makes the page jump
+
+## 1.1.5 — 2026-11-21
+- Neater spacing next to flags
+
+## 1.1.4 — 2026-11-21
+- Save a CD with just its barcode
+
+## 1.1.3 — 2026-11-21
+- Small fixes from testing
+
+## 1.1.2 — 2026-11-21
+- Easier to pick a country
+
+## 1.1.1 — 2026-11-21
+- Extra checks before each update goes live
+
+## 1.1.0 — 2026-11-21
+- Share your library with friends and see theirs
+- A wishlist for things you want to buy
+- Change or delete many items at once
+- CDs and records
+
+## 1.0.0 — 2026-11-20
+- First version: scan a book and it's saved in your own Google Sheet
+- Finds Japanese and French books too

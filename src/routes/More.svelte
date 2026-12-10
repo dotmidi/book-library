@@ -130,7 +130,7 @@
     </section>
 
     <p class="muted small center foot">
-      <a href="./privacy.html">{t.privacyLink}</a> · {t.version(config.version)}
+      <a href="./privacy.html">{t.privacyLink}</a> · <a href="#/whats-new">{t.version(config.version)}</a>
     </p>
   </div>
 </div>
