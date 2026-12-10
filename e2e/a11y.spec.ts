@@ -118,6 +118,15 @@ test.describe('with a library', () => {
     await expectNoViolations(page);
   });
 
+  test('shop menu open', async ({ page }) => {
+    await open(page, '#/book/novel');
+    await page.getByRole('button', { name: 'Shop' }).click();
+    await expect(page.getByRole('link', { name: 'Amazon.com' })).toBeVisible();
+    await expectNoViolations(page);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('link', { name: 'Amazon.com' })).toBeHidden();
+  });
+
   test('tap-twice delete, armed', async ({ page }) => {
     await open(page, '#/book/lent');
     await page.getByRole('button', { name: 'Delete' }).click();

@@ -4,6 +4,8 @@
   import Cover from '../components/Cover.svelte';
   import SeriesShelf from '../components/SeriesShelf.svelte';
   import ConfirmButton from '../components/ConfirmButton.svelte';
+  import ShopMenu from '../components/ShopMenu.svelte';
+  import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
   import { lookupBook, fillBlanks } from '../lib/lookup/service';
   import { t } from '../lib/strings';
@@ -110,6 +112,7 @@
           <div class="row actions">
             {#if book.wishlist}<button class="primary" onclick={() => library.update(book.id, { wishlist: false })}>{t.boughtIt}</button>{/if}
             <a class="button" class:primary={!book.wishlist} href="#/book/{book.id}/edit">{t.edit}</a>
+            <ShopMenu links={shopLinks(book)} />
             {#if book.isbn13 && (book.needs_details || !book.title || !book.cover_url || !book.authors.length)}
               <button onclick={retry} disabled={looking} aria-busy={looking}>{#if looking}<Dots text={t.lookingUp} />{:else}{t.retryLookup}{/if}</button>
             {/if}

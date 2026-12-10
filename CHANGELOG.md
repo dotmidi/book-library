@@ -8,6 +8,10 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.0 — 2026-12-10
+- A cart button on a book's page to find it in a shop
+- Missing volumes of a series get a + for your wishlist and a cart, side by side
+
 ## 1.11.0 — 2026-12-10
 - Version numbers, and this What's new page
 

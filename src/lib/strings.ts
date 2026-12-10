@@ -235,6 +235,8 @@ export const t = {
   signOutPendingNote: (n: number) =>
     `${n} ${n === 1 ? 'change hasn’t' : 'changes haven’t'} been saved to your sheet yet. They stay on this device and are saved next time you sign in.`,
   version: (v: string) => `Version ${v}`,
+  shop: 'Shop',
+  shopFor: (what: string) => `Shop: ${what}`,
   whatsNewTitle: "What’s new",
   smallFixes: 'Small fixes',
   allDetailsOnGitHub: 'All details on GitHub',
@@ -314,7 +316,8 @@ export const t = {
     const sameYear = d.getFullYear() === new Date().getFullYear();
     return `Out ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}`;
   },
-  seriesAddWishlist: '+\u00a0Wishlist', // no-break space: the + never sits on a line of its own
+  seriesAddWishlist: 'Add to wishlist',
+  seriesAddWishlistFor: (what: string) => `Add ${what} to wishlist`,
   seriesAddAllMissing: 'Add all missing to wishlist',
   addedToWishlist: (n: number) => `Added ${n} to your wishlist`,
   importMatched: (n: number) => `Details were found for ${n}.`,

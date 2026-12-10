@@ -1,6 +1,8 @@
 <script lang="ts">
   import Dots from './Dots.svelte';
   import Cover from './Cover.svelte';
+  import ShopMenu from './ShopMenu.svelte';
+  import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
   import { isNovel, seriesKey, seriesOf } from '../lib/series';
   import { STATUS_LABEL, pickCandidate, seriesFacts, type SeriesFacts } from '../lib/lookup/seriesInfo';
@@ -180,7 +182,12 @@
               <span class="coverwrap dim"><Cover book={placeholderBook(tile)} /></span>
               <span class="label">{tile.label}</span>
               {#if tile.upcoming}<span class="label">{t.seriesOut(tile.upcoming)}</span>{/if}
-              {#if !readonly}<button class="small" onclick={() => addToWishlist(tile)}>{t.seriesAddWishlist}</button>{/if}
+              {#if !readonly}
+                <span class="tilebtns">
+                  <button class="small plus" onclick={() => addToWishlist(tile)} aria-label={t.seriesAddWishlistFor(tile.label)} title={t.seriesAddWishlist}>+</button>
+                  <ShopMenu small links={shopLinks({ isbn13: tile.isbn13, title: tile.title, authors: book.authors }, book)} label={t.shopFor(tile.label)} />
+                </span>
+              {/if}
             </div>
           {/if}
         </li>
@@ -229,11 +236,26 @@
     text-decoration: none;
     min-width: 0;
   }
-  .vol button {
+  .vol :global(button) {
     min-height: 30px;
     padding: 0.2rem 0.35rem;
     border-radius: 15px;
     font-size: 0.8rem;
+  }
+  /* "+" (wishlist) and the cart, always side by side, each half the tile. */
+  .tilebtns {
+    display: flex;
+    gap: 0.3rem;
+  }
+  .tilebtns > button,
+  .tilebtns > :global(.cart) {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+  .plus {
+    font-size: 1.15rem;
+    line-height: 1;
   }
   .label {
     font-size: 0.8rem;
