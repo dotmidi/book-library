@@ -21,8 +21,17 @@ const STRONG = new RegExp(String.raw`^(.*?\S)[\s,:;.\-–—]*(?:[(\[]\s*)?(?:${
 /** French "Horimiya T03": a capital T right before the number, at the end. */
 const TOME = /^(.*?\S)\s+T\.?\s?0*(\d{1,3})$/;
 const WEAK = /^(.*?\S)[\s,:\-–—]+0*(\d{1,2})$/;
-/** Edition notes that sit after the number: "Bless 3 (Manga)". */
-const SUFFIX = /\s*[(\[](?:manga|light novel|novel|comic|graphic novel|paperback|hardcover)[)\]]\s*$/i;
+/** "Sword Art Online 1: Aincrad": a bare number, then a subtitle. */
+const WEAK_SUBTITLE = /^(.*?\S)\s+0*(\d{1,2}):\s+\S.*$/;
+/**
+ * Japanese "その着せ替え人形は恋をする（14）", also with a note after it ("（15）(完)").
+ * Full-width brackets are a sure sign; plain ones ("Title (5)") only a hint.
+ */
+const BRACKET = /^(.*?\S)\s*([(（])\s*0*(\d{1,3})\s*[)）](?:\s*[(（][^)）]{1,8}[)）])*$/;
+/** Edition notes that sit after the number: "Bless 3 (Manga)", "Progressive 2 - light novel". */
+const SUFFIX = /\s*(?:[(\[](?:manga|light novel|novel|comic|graphic novel|paperback|hardcover)[)\]]|\s[-–—]\s*(?:light novel|novel|manga))\s*$/i;
+/** Punctuation left at the end of a name ("よふかしのうた. 20"). */
+const TRAILING = /[\s,:;.\-–—]+$/;
 /** The same notes inside the name: "Some Title (Manga) Vol. 2". */
 const EDITION = /\s*[(\[](?:manga|light novel|novel|comic|graphic novel|paperback|hardcover)[)\]]/gi;
 
@@ -37,9 +46,13 @@ export function parseVolume(title: string): ParsedVolume | null {
   }
   const f = TOME.exec(t);
   if (f && Number(f[2]) > 0) return { base: f[1].replace(EDITION, ''), volume: Number(f[2]), strong: true };
-  const w = WEAK.exec(t);
+  const b = BRACKET.exec(t);
+  if (b && Number(b[3]) > 0) {
+    return { base: b[1].replace(EDITION, '').replace(TRAILING, ''), volume: Number(b[3]), strong: b[2] === '（' };
+  }
   // Leave years and big numbers alone ("1984", "Fahrenheit 451").
-  if (w && Number(w[2]) > 0 && Number(w[2]) < 100) return { base: w[1], volume: Number(w[2]), strong: false };
+  const w = WEAK.exec(t) ?? WEAK_SUBTITLE.exec(t);
+  if (w && Number(w[2]) > 0 && Number(w[2]) < 100) return { base: w[1].replace(TRAILING, ''), volume: Number(w[2]), strong: false };
   return null;
 }
 

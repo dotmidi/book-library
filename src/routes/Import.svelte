@@ -83,7 +83,8 @@
   .filebtn {
     position: relative;
     overflow: hidden;
-    margin: 0;
+    /* Keep the page's gap above (only drop the label's default gap below). */
+    margin-bottom: 0;
   }
   .filebtn input {
     position: absolute;

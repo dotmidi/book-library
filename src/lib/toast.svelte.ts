@@ -8,17 +8,42 @@ class Toast {
   message = $state('');
   action = $state<ToastAction | null>(null);
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private left = 0;
+  private startedAt = 0;
+  private paused = false;
 
-  show(message: string, ms = 2500, action: ToastAction | null = null) {
+  /** At least 5 s to read it, 10 s when there's a button to reach (e.g. Undo). */
+  show(message: string, ms = 5000, action: ToastAction | null = null) {
     this.message = message;
     this.action = action;
+    this.left = Math.max(ms, action ? 10_000 : 5000);
+    if (!this.paused) this.start();
+  }
+
+  /** While the pointer or keyboard focus is on it, it stays. */
+  pause() {
+    if (this.paused) return;
+    this.paused = true;
     clearTimeout(this.timer);
-    // Give people time to reach an action button.
-    this.timer = setTimeout(() => this.hide(), action ? Math.max(ms, 6000) : ms);
+    this.left = Math.max(0, this.left - (Date.now() - this.startedAt));
+  }
+
+  resume() {
+    this.paused = false;
+    // A moment to move on after leaving it.
+    if (this.message) this.start(Math.max(this.left, 2000));
+  }
+
+  private start(ms = this.left) {
+    clearTimeout(this.timer);
+    this.left = ms;
+    this.startedAt = Date.now();
+    this.timer = setTimeout(() => this.hide(), ms);
   }
 
   hide() {
     clearTimeout(this.timer);
+    this.paused = false;
     this.message = '';
     this.action = null;
   }

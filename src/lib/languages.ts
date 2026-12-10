@@ -67,3 +67,9 @@ export function languageCode(input: string | undefined | null): string {
   const row = LANGS.find(([n]) => n === name);
   return row?.slice(1).find((c) => /^[a-z]{2}$/.test(c)) ?? '';
 }
+
+/** lang attribute for a title in this language, so screen readers pronounce it right (none for English, the app's own language). */
+export function langAttr(language: string | undefined | null): string | undefined {
+  const code = languageCode(language);
+  return code && code !== 'en' ? code : undefined;
+}

@@ -5,6 +5,8 @@
   --text: #1f2421;
   --muted: #5f6b65;
   --border: #e3ddd2;
+  /* Edges of fields and switches: at least 3:1 against the page and cards. */
+  --field-border: #8c857a;
   --primary: #2f5d50;
   --primary-ink: #ffffff;
   --primary-soft: #e3eee9;
@@ -12,6 +14,8 @@
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --warn-soft: #fff4d6;
+  /* Text on --warn-soft: at least 4.5:1. */
+  --warn-ink: #9a5214;
   --ok: #2e7d32;
   --ok-soft: #e6f4e7;
   --radius: 14px;
@@ -21,7 +25,8 @@
   --safe-top: env(safe-area-inset-top, 0px);
   color-scheme: light;
   font-family: 'Twemoji Country Flags', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  font-size: 16px;
+  /* The reader's own text size (16px unless they changed it). */
+  font-size: 100%;
   line-height: 1.45;
   color: var(--text);
   background: var(--bg);
@@ -36,6 +41,7 @@
     --text: #e9ece9;
     --muted: #a3ada8;
     --border: #343c38;
+    --field-border: #6b746f;
     --primary: #7cc3ac;
     --primary-ink: #0f1f1a;
     --primary-soft: #23352f;
@@ -43,6 +49,7 @@
     --danger: #ff8a80;
     --danger-soft: #3a2220;
     --warn-soft: #3a3220;
+    --warn-ink: #e0a060;
     --ok: #81c784;
     --ok-soft: #1f3321;
     color-scheme: dark;
@@ -112,7 +119,8 @@ button,
   gap: 0.4rem;
   min-height: 44px;
   padding: 0.5rem 1rem;
-  border-radius: 999px;
+  /* Half the one-line height: a pill on one line, a rounded box (not a blob) if a long label wraps. */
+  border-radius: 22px;
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
@@ -148,6 +156,7 @@ button.small,
 .button.small {
   min-height: 36px;
   padding: 0.3rem 0.8rem;
+  border-radius: 18px;
   font-size: 0.9rem;
 }
 button.wide {
@@ -158,18 +167,22 @@ input,
 select,
 textarea {
   font: inherit;
-  font-size: 16px; /* prevents iOS zoom on focus */
+  font-size: max(16px, 1rem); /* at least 16px: prevents iOS zoom on focus */
   width: 100%;
   min-height: 44px;
   padding: 0.55rem 0.75rem;
   border-radius: 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   background: var(--surface);
   color: var(--text);
 }
 textarea {
   min-height: 80px;
   resize: vertical;
+}
+/* Page headings get focus when you move to another page (for screen readers); no ring needed. */
+h1[tabindex='-1']:focus {
+  outline: none;
 }
 input:focus,
 select:focus,
@@ -227,7 +240,8 @@ label {
   align-items: center;
   gap: 0.25rem;
   padding: 0.1rem 0.55rem;
-  border-radius: 999px;
+  /* Pill on one line; grows with the text size and stays tidy if it wraps. */
+  border-radius: 0.85em;
   background: var(--surface-2);
   color: var(--muted);
   font-size: 0.8rem;
@@ -236,7 +250,7 @@ label {
 }
 .chip.warn {
   background: var(--warn-soft);
-  color: var(--accent);
+  color: var(--warn-ink);
 }
 .chip.lent {
   background: var(--primary-soft);
@@ -257,19 +271,23 @@ label {
   white-space: nowrap;
 }
 
+/* Centred with auto margins (not left: 50%, which only leaves half the screen for the text). */
 .toast {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  left: 16px;
+  right: 16px;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: 30rem;
   bottom: calc(var(--nav-h) + var(--safe-bottom) + 12px);
   background: var(--text);
   color: var(--bg);
-  padding: 0.6rem 1rem;
-  border-radius: 999px;
+  padding: 0.65rem 1.1rem;
+  border-radius: 22px;
   font-weight: 600;
+  line-height: 1.35;
   z-index: 50;
   box-shadow: var(--shadow);
-  max-width: calc(100vw - 32px);
   display: flex;
   align-items: center;
   gap: var(--s3, 12px);
@@ -407,7 +425,7 @@ input[type='checkbox'].switch {
   padding: 0;
   margin: 0;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   background: var(--surface-2);
   position: relative;
   cursor: pointer;
@@ -432,9 +450,19 @@ input[type='checkbox'].switch:checked {
 input[type='checkbox'].switch:checked::before {
   transform: translateX(18px);
 }
+/* Reduced motion (a phone or computer setting): nothing slides, fades or moves, everywhere in the app.
+   Loading spinners keep turning, slowly, so the app never looks frozen. */
 @media (prefers-reduced-motion: reduce) {
-  input[type='checkbox'].switch,
-  input[type='checkbox'].switch::before {
-    transition: none;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .spinner {
+    animation-duration: 2.4s !important;
+    animation-iteration-count: infinite !important;
   }
 }

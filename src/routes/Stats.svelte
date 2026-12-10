@@ -5,7 +5,7 @@
   import { ITEM_KINDS, countKinds } from '../lib/categories';
   import { READ_STATUSES, readable } from '../lib/readStatus';
 
-  type Bar = { label: string; value: number };
+  type Bar = { label: string; value: number; flag?: string };
 
   function countBy(values: string[]): Bar[] {
     const m = new Map<string, { label: string; value: number }>();
@@ -39,7 +39,7 @@
     ...(readables.length ? [{ label: t.readTotal, value: readCount }] : []),
   ]);
   const byLanguage = $derived(countBy(books.map((b) => b.language)));
-  const byLocation = $derived(countBy(books.map((b) => b.location)).map((x) => ({ ...x, label: `${locationFlag(x.label)} ${x.label}`.trim() })));
+  const byLocation = $derived(countBy(books.map((b) => b.location)).map((x) => ({ ...x, flag: locationFlag(x.label) })));
   const byCategory = $derived(countBy(books.map((b) => b.category)));
   // Fixed order, empty statuses left out; shown once any status is set.
   const byReadStatus = $derived(
@@ -88,7 +88,7 @@
       <ul class="card-plain bars">
         {#each items.slice(0, 12) as item (item.label)}
           <li>
-            <span class="label">{item.label}</span>
+            <span class="label">{#if item.flag}<span aria-hidden="true">{item.flag}</span>{' '}{/if}{item.label}</span>
             <span class="track"><span class="fill" style="width: {(item.value / max) * 100}%"></span></span>
             <span class="value">{item.value}</span>
           </li>
@@ -143,6 +143,9 @@
 <style>
   .narrow {
     max-width: 640px;
+  }
+  h1 {
+    margin-bottom: var(--s5);
   }
   /* A plain card, like the grouped lists. */
   .card-plain {

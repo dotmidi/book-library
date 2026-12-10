@@ -231,7 +231,8 @@
   }
   .vol button {
     min-height: 30px;
-    padding: 0.2rem 0.5rem;
+    padding: 0.2rem 0.35rem;
+    border-radius: 15px;
     font-size: 0.8rem;
   }
   .label {
@@ -264,9 +265,9 @@
     font-size: 0.7rem;
     font-weight: 700;
     padding: 0.1rem 0.5rem;
-    border-radius: 999px;
+    border-radius: 0.85em;
     background: var(--warn-soft);
-    color: var(--accent);
+    color: var(--warn-ink);
   }
   .loadingtile {
     justify-content: center;

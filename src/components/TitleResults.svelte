@@ -1,5 +1,6 @@
 <!-- Title search results on the Add page (#1): list rows, best match first; one row per series. -->
 <script lang="ts">
+  import { langAttr } from '../lib/languages';
   import Dots from './Dots.svelte';
   import Cover from './Cover.svelte';
   import { titleSearch } from '../lib/scan/titleSearch.svelte';
@@ -51,7 +52,7 @@
             <button class="list-row" onclick={() => titleSearch.openSeries(item)}>
               <Cover book={seriesCover(item)} size="sm" />
               <span class="grow">
-                <span class="title">{item.name}</span>
+                <span class="title" lang={langAttr(item.language)}>{item.name}</span>
                 <span class="sub">{[item.authors[0], item.language].filter(Boolean).join(' · ')}</span>
                 <span class="chips">
                   <span class="chip">{defaultCategory(item.found[0]?.result ?? {})}</span>
@@ -68,7 +69,7 @@
           <button class="list-row" onclick={() => titleSearch.pick(r)}>
             <Cover book={asBook(r)} size="sm" />
             <span class="grow">
-              <span class="title">{r.title}</span>
+              <span class="title" lang={langAttr(r.language)}>{r.title}</span>
               {#if details(r)}<span class="sub">{details(r)}</span>{/if}
               <span class="chips">
                 <span class="chip">{defaultCategory(r)}</span>

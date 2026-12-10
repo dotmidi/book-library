@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { langAttr } from '../lib/languages';
   import Dots from '../components/Dots.svelte';
   import Cover from '../components/Cover.svelte';
   import SeriesShelf from '../components/SeriesShelf.svelte';
@@ -70,7 +71,7 @@
           ['year', book.year],
           ['pages', book.pages],
           ['language', book.language],
-          ['location', book.location ? `${locationFlag(book.location)} ${book.location}`.trim() : ''],
+          ['location', book.location],
           ['category', book.category],
           ['tags', book.tags.join(', ')],
           ['copies', readonly && book.copies > 1 ? book.copies : ''],
@@ -94,7 +95,7 @@
     <div class="hero">
       <div class="coverbox"><Cover {book} size="lg" /></div>
       <div class="htext">
-        <h1>{displayTitle(book, t.untitled)}</h1>
+        <h1 lang={book.title ? langAttr(book.language) : undefined}>{displayTitle(book, t.untitled)}</h1>
         {#if book.title_en && book.title_en !== book.title}<p class="translated">{book.title_en}</p>{/if}
         {#if book.subtitle}<p class="subtitle">{book.subtitle}</p>{/if}
         {#if book.authors.length}<p class="muted byline">{book.authors.join(', ')}</p>{/if}
@@ -155,7 +156,8 @@
             {#each rows as [k, v]}
               <li class="list-row kv">
                 <span class="k">{t.fieldLabels[k]}</span>
-                <span class="v">{v}</span>
+                <!-- Flags are decoration: screen readers just say the place. -->
+                <span class="v">{#if k === 'location' && locationFlag(String(v))}<span aria-hidden="true">{locationFlag(String(v))}</span>{' '}{/if}{v}</span>
               </li>
             {/each}
             {#if !readonly}

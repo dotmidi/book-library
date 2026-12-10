@@ -47,6 +47,14 @@ jobs:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           VITE_GOOGLE_BOOKS_API_KEY: ${{ vars.GOOGLE_BOOKS_API_KEY }}
 
+      # axe (WCAG 2.2 AA) on every main screen of the build above; a violation stops the deploy.
+      - name: Accessibility check
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:a11y
+        env:
+          BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

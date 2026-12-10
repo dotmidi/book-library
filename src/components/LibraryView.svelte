@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { langAttr } from '../lib/languages';
   import Cover from './Cover.svelte';
   import BulkBar from './BulkBar.svelte';
   import { t } from '../lib/strings';
@@ -126,11 +127,6 @@
     if (selected[id]) delete selected[id];
     else selected[id] = true;
   }
-  function pick(e: MouseEvent, id: string) {
-    if (!selecting) return;
-    e.preventDefault();
-    toggle(id);
-  }
   function selectAllShown() {
     const all = filtered.every((b) => selected[b.id]);
     selected = all ? {} : Object.fromEntries(filtered.map((b) => [b.id, true as const]));
@@ -149,11 +145,11 @@
     {/if}
   </div>
 
-  <div class="shelves" role="tablist">
-    <button role="tab" aria-selected={shelf === 'owned'} class:active={shelf === 'owned'} onclick={() => ((shelf = 'owned'), (selected = {}))}>
+  <div class="shelves" role="group" aria-label={t.shelvesLabel}>
+    <button aria-pressed={shelf === 'owned'} class:active={shelf === 'owned'} onclick={() => ((shelf = 'owned'), (selected = {}))}>
       {t.myBooks} <span class="count">{owned.length}</span>
     </button>
-    <button role="tab" aria-selected={shelf === 'wishlist'} class:active={shelf === 'wishlist'} onclick={() => ((shelf = 'wishlist'), (selected = {}))}>
+    <button aria-pressed={shelf === 'wishlist'} class:active={shelf === 'wishlist'} onclick={() => ((shelf = 'wishlist'), (selected = {}))}>
       {t.wishlist} <span class="count">{wished.length}</span>
     </button>
   </div>
@@ -206,7 +202,7 @@
             <label class="grow" for="{storagePrefix}-loc">{t.fieldLabels.location}</label>
             <select id="{storagePrefix}-loc" bind:value={location}>
               <option value="">{t.all}</option>
-              {#each locations as l}<option value={l}>{locationFlag(l) ? `${locationFlag(l)} ` : ''}{l}</option>{/each}
+              {#each locations as l}<option value={l} aria-label={l}>{locationFlag(l) ? `${locationFlag(l)} ` : ''}{l}</option>{/each}
               <option value={NONE}>{t.noLocation}</option>
             </select>
           </li>
@@ -267,6 +263,20 @@
       {#if b.needs_details || !b.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
       {#if b.copies > 1}<span class="chip">×{b.copies}</span>{/if}
     {/snippet}
+    {#snippet tileInner(b: Book)}
+      <Cover book={b} />
+      <span class="ttitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
+      {#if b.authors.length}<span class="tauthor muted">{b.authors[0]}</span>{/if}
+      <span class="badges">{@render badges(b, false)}</span>
+    {/snippet}
+    {#snippet rowInner(b: Book)}
+      <Cover book={b} size="sm" />
+      <span class="grow">
+        <span class="ltitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
+        {#if b.authors.length || b.year}<span class="sub">{[b.authors.join(', '), b.year].filter(Boolean).join(' · ')}</span>{/if}
+        <span class="badges">{@render badges(b, true)}</span>
+      </span>
+    {/snippet}
 
     {#if filtered.length === 0}
       <p class="muted">{t.noMatches}</p>
@@ -274,21 +284,16 @@
       <ul class="grid">
         {#each visible as b (b.id)}
           <li>
-            <!-- Same tile in both modes (no layout jump); in select mode a tap selects instead of opening. -->
-            <a
-              href={bookHref(b)}
-              class="tile"
-              class:sel={selecting && selected[b.id]}
-              role={selecting ? 'checkbox' : undefined}
-              aria-checked={selecting ? !!selected[b.id] : undefined}
-              onclick={(e) => pick(e, b.id)}
-            >
-              {#if selecting}<span class="check" class:on={selected[b.id]} aria-hidden="true"></span>{/if}
-              <Cover book={b} />
-              <span class="ttitle">{displayTitle(b, t.untitled)}</span>
-              {#if b.authors.length}<span class="tauthor muted">{b.authors[0]}</span>{/if}
-              <span class="badges">{@render badges(b, false)}</span>
-            </a>
+            <!-- Same tile in both modes (no layout jump); in select mode it's a real tick box instead of a link. -->
+            {#if selecting}
+              <label class="tile" class:sel={selected[b.id]}>
+                <input type="checkbox" class="visually-hidden" checked={!!selected[b.id]} onchange={() => toggle(b.id)} />
+                <span class="check" class:on={selected[b.id]} aria-hidden="true"></span>
+                {@render tileInner(b)}
+              </label>
+            {:else}
+              <a href={bookHref(b)} class="tile">{@render tileInner(b)}</a>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -296,28 +301,21 @@
       <ul class="list">
         {#each visible as b (b.id)}
           <li>
-            <a
-              href={bookHref(b)}
-              class="list-row lrow"
-              class:sel={selecting && selected[b.id]}
-              role={selecting ? 'checkbox' : undefined}
-              aria-checked={selecting ? !!selected[b.id] : undefined}
-              onclick={(e) => pick(e, b.id)}
-            >
-              {#if selecting}<span class="check small" class:on={selected[b.id]} aria-hidden="true"></span>{/if}
-              <Cover book={b} size="sm" />
-              <span class="grow">
-                <span class="ltitle">{displayTitle(b, t.untitled)}</span>
-                {#if b.authors.length || b.year}<span class="sub">{[b.authors.join(', '), b.year].filter(Boolean).join(' · ')}</span>{/if}
-                <span class="badges">{@render badges(b, true)}</span>
-              </span>
-            </a>
+            {#if selecting}
+              <label class="list-row lrow" class:sel={selected[b.id]}>
+                <input type="checkbox" class="visually-hidden" checked={!!selected[b.id]} onchange={() => toggle(b.id)} />
+                <span class="check small" class:on={selected[b.id]} aria-hidden="true"></span>
+                {@render rowInner(b)}
+              </label>
+            {:else}
+              <a href={bookHref(b)} class="list-row lrow">{@render rowInner(b)}</a>
+            {/if}
           </li>
         {/each}
       </ul>
     {/if}
     {#if filtered.length > limit}
-      <button class="wide" onclick={() => (limit += 200)}>{t.showMore} ({filtered.length - limit})</button>
+      <button class="wide more" onclick={() => (limit += 200)}>{t.showMore} ({filtered.length - limit})</button>
     {/if}
   {/if}
 </div>
@@ -327,6 +325,10 @@
 {/if}
 
 <style>
+  /* Same gap as between sections elsewhere in the app. */
+  .more {
+    margin-top: var(--s5);
+  }
   .head {
     display: flex;
     align-items: center;
@@ -370,7 +372,8 @@
   .empty {
     text-align: center;
     padding: 2rem 1rem;
-    margin-top: 1rem;
+    /* Same distance from the shelf switch as the toolbar. */
+    margin-top: var(--s3);
   }
   .toolbar {
     display: flex;
@@ -499,6 +502,20 @@
   .tile.sel,
   .lrow.sel {
     outline: 3px solid var(--primary);
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+  /* In select mode a tile is a <label>: undo the form-label look. */
+  label.tile,
+  label.lrow {
+    margin: 0;
+    font-size: inherit;
+    font-weight: inherit;
+    cursor: pointer;
+  }
+  .tile:has(input:focus-visible),
+  .lrow:has(input:focus-visible) {
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
     border-radius: 8px;
   }

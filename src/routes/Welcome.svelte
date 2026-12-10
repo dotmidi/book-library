@@ -14,8 +14,8 @@
     {#if !config.clientId}
       <p class="card notice">{t.notConfigured}</p>
     {:else if library.phase === 'connecting'}
-      <div class="connecting">
-        <div class="spinner"></div>
+      <div class="connecting" role="status">
+        <div class="spinner" aria-hidden="true"></div>
         <p>{library.hasSignedInBefore ? t.signingIn : t.firstTimeSetup}</p>
       </div>
     {:else}

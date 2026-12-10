@@ -1,5 +1,6 @@
 <!-- A series picked in the title search: tick the volumes to add. -->
 <script lang="ts">
+  import { langAttr } from '../lib/languages';
   import Dots from '../components/Dots.svelte';
   import Cover from '../components/Cover.svelte';
   import { titleSearch } from '../lib/scan/titleSearch.svelte';
@@ -91,7 +92,7 @@
     <p class="muted">{t.seriesGone}</p>
   {:else}
     <header class="head">
-      <h1>{s.name}</h1>
+      <h1 lang={langAttr(s.language)}>{s.name}</h1>
       <p class="muted">{[s.authors[0], s.language].filter(Boolean).join(' · ')}</p>
       {#if data?.candidate}
         <span class="chip" class:done={data.candidate.status === 'FINISHED'}>{STATUS_LABEL[data.candidate.status] ?? data.candidate.status}</span>
@@ -121,7 +122,7 @@
                 <Cover book={have ?? asBook(v)} size="sm" />
                 <span class="grow">
                   <span class="title">{s.olKey ? t.seriesBook(v.n) : t.seriesVol(v.n)}</span>
-                  {#if s.olKey}<span class="sub">{v.title}</span>{/if}
+                  {#if s.olKey}<span class="sub" lang={langAttr(s.language)}>{v.title}</span>{/if}
                   {#if v.upcoming && !have}<span class="sub">{t.seriesOut(v.upcoming)}</span>{/if}
                 </span>
                 {#if have}

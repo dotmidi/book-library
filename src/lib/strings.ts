@@ -57,6 +57,7 @@ export const t = {
   addFirstBook: 'Get started',
   noMatches: 'Nothing matches your search.',
   clearFilters: 'Clear filters',
+  shelvesLabel: 'Shelf',
   filter: 'Filter',
   sortBy: 'Sort',
   all: 'All',
@@ -309,7 +310,7 @@ export const t = {
     const sameYear = d.getFullYear() === new Date().getFullYear();
     return `Out ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}`;
   },
-  seriesAddWishlist: '+ Wishlist',
+  seriesAddWishlist: '+\u00a0Wishlist', // no-break space: the + never sits on a line of its own
   seriesAddAllMissing: 'Add all missing to wishlist',
   addedToWishlist: (n: number) => `Added ${n} to your wishlist`,
   importMatched: (n: number) => `Details were found for ${n}.`,

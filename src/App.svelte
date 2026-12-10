@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick, untrack } from 'svelte';
   import { router } from './lib/router.svelte';
   import { library } from './lib/store/library.svelte';
   import { toast } from './lib/toast.svelte';
@@ -37,6 +38,41 @@
             : route.name,
   );
 
+  // Each page's heading names the browser tab ("Dune – Shelfkeeper"), also when it changes later
+  // (a book's title arriving). Moving to another page puts keyboard and screen-reader focus on its
+  // heading, unless the page focused something itself (like the Add field).
+  let mainEl = $state<HTMLElement>();
+  function syncTitle() {
+    const h = (mainEl ?? document).querySelector('h1')?.textContent?.trim();
+    document.title = h && h !== t.appName ? `${h} – ${t.appName}` : t.appName;
+  }
+  $effect(() => {
+    if (!mainEl) return;
+    const obs = new MutationObserver(syncTitle);
+    obs.observe(mainEl, { subtree: true, childList: true, characterData: true });
+    return () => obs.disconnect();
+  });
+  // Not on a fresh page load (screen readers start at the top); yes after signing in.
+  let lastRoute = untrack(() => route);
+  let sawWelcome = false;
+  $effect(() => {
+    const changedPage = route !== lastRoute;
+    lastRoute = route;
+    if (library.phase === 'welcome') sawWelcome = true;
+    const signedIn = library.phase === 'ready' && sawWelcome;
+    if (signedIn) sawWelcome = false;
+    tick().then(() => {
+      syncTitle();
+      if (!changedPage && !signedIn) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && mainEl?.contains(active)) return;
+      const h = mainEl?.querySelector('h1');
+      if (!h) return;
+      h.tabIndex = -1;
+      h.focus({ preventScroll: true });
+    });
+  });
+
   // Leaving the Add tab ends a title search: coming back shows an empty field, so no old results.
   // (A series page or the add-by-hand form opened from the results is still the Add tab.)
   $effect(() => {
@@ -45,7 +81,7 @@
 </script>
 
 {#if library.phase === 'starting'}
-  <div class="center"><div class="spinner" aria-label="Loading"></div></div>
+  <div class="center" role="status"><div class="spinner" aria-hidden="true"></div><span class="visually-hidden">{t.loadingShort}</span></div>
 {:else if library.phase === 'welcome' || library.phase === 'connecting'}
   <Welcome />
 {:else}
@@ -56,14 +92,14 @@
     </a>
     <nav class="desktop-nav" aria-label="Main">
       {#each tabs as tab}
-        <a href={tab.href} class:active={activeTab === tab.name}>{tab.label}</a>
+        <a href={tab.href} class:active={activeTab === tab.name} aria-current={activeTab === tab.name ? 'page' : undefined}>{tab.label}</a>
       {/each}
     </nav>
   </header>
 
   <StatusBanner />
 
-  <main>
+  <main bind:this={mainEl}>
     {#if route.name === 'library'}
       <LibraryPage />
     {:else if route.name === 'add'}
@@ -95,7 +131,7 @@
 
   <nav class="tabbar" aria-label="Main">
     {#each tabs as tab}
-      <a href={tab.href} class:active={activeTab === tab.name}>
+      <a href={tab.href} class:active={activeTab === tab.name} aria-current={activeTab === tab.name ? 'page' : undefined}>
         <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d={tab.icon} fill="currentColor" /></svg>
         <span>{tab.label}</span>
       </a>
@@ -103,12 +139,22 @@
   </nav>
 {/if}
 
-{#if toast.message}
-  <div class="toast" role="status">
-    {toast.message}
-    {#if toast.action}<button class="toast-action" onclick={() => toast.act()}>{toast.action.label}</button>{/if}
-  </div>
-{/if}
+<!-- Always in the page, so screen readers announce each new message. -->
+<div class="toast-region" role="status">
+  {#if toast.message}
+    <div
+      class="toast"
+      role="presentation"
+      onpointermove={(e) => e.pointerType === 'mouse' && toast.pause()}
+      onpointerleave={(e) => e.pointerType === 'mouse' && toast.resume()}
+      onfocusin={() => toast.pause()}
+      onfocusout={() => toast.resume()}
+    >
+      {toast.message}
+      {#if toast.action}<button class="toast-action" onclick={() => toast.act()}>{toast.action.label}</button>{/if}
+    </div>
+  {/if}
+</div>
 
 <style>
   .center {

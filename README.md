@@ -202,6 +202,7 @@ That serves <http://localhost:5173>, which must be an authorised origin of the O
 | `npm test` | unit tests (Vitest) |
 | `npm run check` | type-check (svelte-check) |
 | `npm run build` | production build into `dist/` |
+| `npm run test:a11y` | accessibility check (axe, WCAG 2.2 AA) of every main screen of the build, in light, dark and phone size. Needs `npm run build` first and, once, `npx playwright install chromium`. No Google account needed: it uses a sample library saved in the browser |
 | `npm run icons` | regenerate the PNG icons |
 
 The camera needs HTTPS or `localhost`. To test on a phone, use the deployed site, or `npx vite --host` behind an HTTPS
@@ -210,9 +211,12 @@ tunnel that is added as an authorised origin.
 ## Deployment
 
 On every push to `main`, `.github/workflows/deploy.yml`:
-1. runs the tests,
+1. runs the tests and the type check,
 2. builds with `BASE_PATH` from GitHub Pages,
-3. deploys to GitHub Pages.
+3. runs the accessibility check on that build,
+4. deploys to GitHub Pages.
+
+If any step fails, nothing is deployed.
 
 One-time repo setup:
 

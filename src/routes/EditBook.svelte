@@ -34,6 +34,7 @@
 
   /** Saving a book you already own: the first Save warns, the second adds a copy. */
   let warnedDup = '';
+  let dupNote = $state('');
 
   async function save(b: Book) {
     if (existing) {
@@ -43,7 +44,9 @@
       const dup = b.isbn13 ? library.findByIsbn(b.isbn13) : undefined;
       if (dup && warnedDup !== dup.id) {
         warnedDup = dup.id;
-        toast.show(t.saveAgainForCopy(t.alreadyOwned(dup.copies)));
+        // Shown on the page as well: an instruction shouldn't only live in a message that disappears.
+        dupNote = t.saveAgainForCopy(t.alreadyOwned(dup.copies));
+        toast.show(dupNote);
         return;
       }
       if (dup) {
@@ -69,6 +72,7 @@
     <a class="button" href="#/">{t.backToLibrary}</a>
   {:else}
     <h1>{existing ? t.editBookTitle : t.newBookTitle}</h1>
+    {#if dupNote}<p class="dup">{dupNote}</p>{/if}
     <div class="card">
       <BookForm book={initial} onsave={save} oncancel={cancel} />
     </div>
@@ -78,5 +82,16 @@
 <style>
   .narrow {
     max-width: 640px;
+  }
+  h1 {
+    margin-bottom: var(--s5);
+  }
+  .dup {
+    margin: 0 0 var(--s3);
+    padding: var(--s3) var(--s4);
+    border-radius: var(--radius);
+    background: var(--warn-soft);
+    color: var(--warn-ink);
+    font-weight: 600;
   }
 </style>

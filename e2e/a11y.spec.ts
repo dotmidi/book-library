@@ -1,0 +1,109 @@
+/**
+ * axe accessibility check (WCAG 2.2 A + AA) on every main screen, in light, dark and on a phone.
+ *
+ * No Google account is involved: the app opens straight into the library when a copy is
+ * saved on the device and nobody is signed in, so a small sample library is put in
+ * IndexedDB first. Requests to other sites are blocked, so results don't depend on the network.
+ */
+import { test, expect, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { emptyBook, type Book } from '../src/lib/types';
+
+const book = (b: Partial<Book>): Book => ({ ...emptyBook(), date_added: '2026-11-20', copies: 1, ...b });
+
+const BOOKS: Book[] = [
+  book({ id: 'novel', title: 'The Hobbit', authors: ['J. R. R. Tolkien'], isbn13: '9780261103344', year: 1937, pages: 310, language: 'English', category: 'Novel', location: 'Netherlands', tags: ['favourite'], read_status: 'Read', date_read: '2026-10-01', notes: 'Read it twice.' }),
+  book({ id: 'manga', title: 'Horimiya, Vol. 5', authors: ['HERO'], isbn13: '9780316342070', language: 'English', category: 'Manga', read_status: 'Currently reading', date_added: '2026-12-01' }),
+  book({ id: 'lent', title: 'Dune', authors: ['Frank Herbert'], isbn13: '9780441013593', language: 'English', category: 'Book', lent_to: 'Sam', lent_since: '2026-11-25' }),
+  book({ id: 'cd', title: 'Overture', authors: ['Midnight Grand Orchestra'], barcode: '4988031825242', language: 'Japanese', category: 'CD' }),
+  book({ id: 'todo', title: '', isbn13: '9780000000002', needs_details: true }),
+  book({ id: 'wish', title: 'The Silmarillion', authors: ['J. R. R. Tolkien'], wishlist: true }),
+];
+
+async function seed(page: Page) {
+  await page.context().route(/^https?:\/\/(?!localhost)/, (r) => r.abort());
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await page.evaluate(async (books) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open('book-library', 1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').put({ spreadsheetId: 'test', books, warnings: [], savedAt: Date.now() }, 'library');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, BOOKS);
+  // Start again so the app finds the saved library (a new #… alone doesn't reload the page).
+  await page.reload();
+  await expect(page.locator('main h1')).toBeVisible();
+}
+
+async function expectNoViolations(page: Page) {
+  // Let the page settle (fonts, transitions) before checking.
+  await page.waitForTimeout(300);
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+  const summary = violations.map((v) => `${v.id}: ${v.help}\n  ${v.nodes.map((n) => n.target.join(' ')).join('\n  ')}`);
+  expect(summary, summary.join('\n')).toEqual([]);
+}
+
+async function open(page: Page, hash: string) {
+  await page.goto(`./${hash}`);
+  await expect(page.locator('main h1')).toBeVisible();
+}
+
+test('sign-in screen', async ({ page }) => {
+  await page.context().route(/^https?:\/\/(?!localhost)/, (r) => r.abort());
+  await page.goto('./');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  await expectNoViolations(page);
+});
+
+test.describe('with a library', () => {
+  test.beforeEach(async ({ page }) => seed(page));
+
+  test('library: covers, filter panel, list, select', async ({ page }) => {
+    await open(page, '#/');
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Filter' }).click();
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Select' }).click();
+    // A tap on the row ticks its (visually hidden) tick box.
+    await page.locator('label.lrow').first().click();
+    await expect(page.getByRole('checkbox').first()).toBeChecked();
+    await expectNoViolations(page);
+  });
+
+  test('wishlist', async ({ page }) => {
+    await open(page, '#/');
+    await page.getByRole('button', { name: /Wishlist/ }).click();
+    await expectNoViolations(page);
+  });
+
+  for (const [name, hash] of [
+    ['add', '#/add'],
+    ['book page', '#/book/novel'],
+    ['lent book page', '#/book/lent'],
+    ['edit', '#/book/novel/edit'],
+    ['stats', '#/stats'],
+    ['more', '#/more'],
+    ['friends', '#/friends'],
+  ] as const) {
+    test(name, async ({ page }) => {
+      await open(page, hash);
+      await expectNoViolations(page);
+    });
+  }
+
+  test('tap-twice delete, armed', async ({ page }) => {
+    await open(page, '#/book/lent');
+    await page.getByRole('button', { name: 'Delete' }).click();
+    await expectNoViolations(page);
+  });
+});

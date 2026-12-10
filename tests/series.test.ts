@@ -31,6 +31,20 @@ describe('parseVolume', () => {
     expect(parseVolume('The Ice Guy and the Cool Girl 03')).toMatchObject({ volume: 3, strong: false });
     expect(parseVolume('Bless 3 (Manga)')).toMatchObject({ base: 'Bless', volume: 3 });
   });
+  it('reads a number in brackets, Japanese style', () => {
+    expect(parseVolume('その着せ替え人形は恋をする（14）')).toEqual({ base: 'その着せ替え人形は恋をする', volume: 14, strong: true });
+    expect(parseVolume('その着せ替え人形は恋をする（15）(完)')).toMatchObject({ base: 'その着せ替え人形は恋をする', volume: 15, strong: true });
+    expect(parseVolume('よふかしのうた (5)')).toMatchObject({ base: 'よふかしのうた', volume: 5, strong: false });
+    expect(parseVolume('Batman (1989)')).toBeNull();
+  });
+  it('reads a number before a subtitle or an edition note', () => {
+    expect(parseVolume('Sword Art Online 1: Aincrad')).toEqual({ base: 'Sword Art Online', volume: 1, strong: false });
+    expect(parseVolume('Sword Art Online Progressive 2 - light novel')).toMatchObject({ base: 'Sword Art Online Progressive', volume: 2 });
+    expect(parseVolume('Apollo 13: The Movie')).toMatchObject({ strong: false });
+  });
+  it('drops punctuation left at the end of the name', () => {
+    expect(parseVolume('よふかしのうた. 20')).toMatchObject({ base: 'よふかしのうた', volume: 20 });
+  });
   it('leaves years and plain titles alone', () => {
     expect(parseVolume('1984')).toBeNull();
     expect(parseVolume('Fahrenheit 451')).toBeNull();
