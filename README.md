@@ -24,7 +24,7 @@ Browser (installable PWA, static files on GitHub Pages)
  ├─ store/     books in memory + IndexedDB cache + outbox of unsaved changes
  ├─ sheets/    schema, column resolution, row ⇄ book mapping, batched writes
  ├─ lookup/    region-aware ISBN chain: openBD · NDL · BnF · Open Library · Google Books · Crossref → manual form;
- │             MusicBrainz for CD/vinyl barcodes; title search (Google Books · Open Library · MusicBrainz) grouped by
+ │             MusicBrainz (then Discogs) for CD/vinyl barcodes; title search (Google Books · Open Library · MusicBrainz · Discogs) grouped by
  │             series; series facts (AniList, Google Books, Open Library); cover search (Amazon, Google Books)
  ├─ friends/   opt-in sharing (Drive "anyone with link") + reading friends' sheets with the API key
  └─ scan/      camera (BarcodeDetector / zxing-wasm), feedback, scan session, title search state
@@ -132,8 +132,9 @@ Dutch, 978-605/975/9944 Turkish, 978-89/979-11 Korean, …). The app uses that t
 | Google Books | all | JSON | referrer-restricted API key |
 | Crossref | all, **last resort** | JSON | academic / museum / art books; only asked when nothing else found the book |
 | MusicBrainz + Cover Art Archive | non-book barcodes (CD, vinyl) | JSON | 1 request/s; category from the medium format |
+| Discogs | CD/vinyl barcodes MusicBrainz doesn't know, and title search | JSON | app key + secret (`VITE_DISCOGS_KEY` / `VITE_DISCOGS_SECRET`, search only); 60 requests/min |
 | Open Library / Google Books search | CSV rows without ISBN | JSON | title + author; only clear matches (≥80% title words, author overlap) |
-| Google Books · Open Library · MusicBrainz search | title search on the Add page | JSON | one request per source per page (Google: no retries, skipped for the day once its shared quota is used up); merged, duplicates dropped by ISBN/barcode, English first (`findByTitle.ts`) |
+| Google Books · Open Library · MusicBrainz · Discogs search | title search on the Add page | JSON | one request per source per page (Google: no retries, skipped for the day once its shared quota is used up); merged, duplicates dropped by ISBN/barcode, English first (`findByTitle.ts`) |
 | AniList GraphQL | series pages and the book page's series shelf | JSON | finished or not and the total number of volumes; 30 requests/min |
 | Google Books | series volumes | JSON | ISBNs, covers and release dates of each volume in your language (`seriesInfo.ts`) |
 | Open Library works/series | novel series ("Harry Potter") | JSON | books without a volume number in the title (`bookSeries.ts`, `seriesVolumes.ts`) |

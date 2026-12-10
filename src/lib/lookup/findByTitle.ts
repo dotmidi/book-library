@@ -14,13 +14,14 @@ import { coverUrlFromId } from './openlibrary';
 import { limits } from './limits';
 import { extractYear } from './provider';
 import { musicCategory } from './musicbrainz';
+import { searchDiscogs } from './discogs';
 
 export const PAGE_SIZE = 10;
 
 export interface TitleResult {
   /** Stable key for lists: isbn13, barcode, or source + position. */
   key: string;
-  source: 'google' | 'openlibrary' | 'musicbrainz';
+  source: 'google' | 'openlibrary' | 'musicbrainz' | 'discogs';
   title: string;
   subtitle: string;
   authors: string[];
@@ -211,8 +212,13 @@ async function searchMusicBrainz(query: string, page: number, signal?: AbortSign
 
 const STOP = new Set(['the', 'a', 'an', 'de', 'het', 'een', 'le', 'la', 'les', 'der', 'die', 'das', 'vol', 'volume']);
 
+const CJK = '\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}';
+// "Adoのベストアドバム" → "Ado のベストアドバム": Latin and Japanese text next to each other are separate words.
+const SCRIPT_EDGE = new RegExp(`(\\p{sc=Latin})(?=[${CJK}])|([${CJK}])(?=\\p{sc=Latin})`, 'gu');
+
 function words(s: string): string[] {
   return fold(s)
+    .replace(SCRIPT_EDGE, '$1$2 ')
     .replace(/[^\p{L}\p{N}\s]/gu, ' ')
     .split(/\s+/)
     .filter((w) => w && !STOP.has(w));
@@ -246,13 +252,24 @@ export function matchScore(query: string, r: Pick<TitleResult, 'title' | 'subtit
  * held back: a Japanese album is what you'd buy.
  */
 export function languageBoost(r: Pick<TitleResult, 'language' | 'barcode' | 'source'>, preferred = 'English'): number {
-  if (r.barcode || r.source === 'musicbrainz') return 0.15;
+  if (r.barcode || isMusic(r)) return 0.15;
   if (!r.language) return 0.07;
   return r.language === preferred ? 0.15 : 0;
 }
 
+/**
+ * Typed exactly an artist's or author's name ("ado", "tolkien"): their own work goes up.
+ * Not when the title already is what was typed (a band called Dune doesn't pass the novel Dune).
+ */
+export function creatorBonus(query: string, r: Pick<TitleResult, 'title' | 'subtitle' | 'authors'>): number {
+  const q = words(query);
+  if (!q.length || words([r.title, r.subtitle].join(' ')).join(' ') === q.join(' ')) return 0;
+  const names = new Set(words(r.authors.join(' ')));
+  return q.every((w) => names.has(w)) ? 0.1 : 0;
+}
+
 export function mergeResults(query: string, lists: TitleResult[][]): TitleResult[] {
-  const order = { google: 0, openlibrary: 1, musicbrainz: 2 };
+  const order = { google: 0, openlibrary: 1, musicbrainz: 2, discogs: 3 };
   const byKey = new Map<string, TitleResult>();
   for (const r of lists.flat()) {
     if (!r.title) continue;
@@ -266,7 +283,7 @@ export function mergeResults(query: string, lists: TitleResult[][]): TitleResult
     }
   }
   return [...byKey.values()]
-    .map((r) => ({ r, s: matchScore(query, r) + languageBoost(r) }))
+    .map((r) => ({ r, s: matchScore(query, r) + languageBoost(r) + creatorBonus(query, r) }))
     // Equal matches: books before CDs ("1984" the novel before an album called 1984), then each source's own order.
     .sort((a, b) => b.s - a.s || Number(!!a.r.barcode) - Number(!!b.r.barcode) || a.r.rank - b.r.rank || order[a.r.source] - order[b.r.source])
     .map((x) => x.r);
@@ -292,16 +309,19 @@ export function containsPhrases(r: Pick<TitleResult, 'title' | 'subtitle' | 'aut
   return phrases.every((p) => hay.includes(p));
 }
 
+/** From a music catalogue (MusicBrainz or Discogs) rather than a book one. */
+const isMusic = (r: Pick<TitleResult, 'source'>) => r.source === 'musicbrainz' || r.source === 'discogs';
+
 export function ofKind(r: Pick<TitleResult, 'category' | 'barcode' | 'source'>, kind: SearchKind): boolean {
-  if (kind === 'books') return r.source !== 'musicbrainz' && !r.barcode;
-  if (kind === 'cds') return r.source === 'musicbrainz' && r.category === 'CD';
-  if (kind === 'vinyl') return r.source === 'musicbrainz' && r.category === 'Vinyl';
+  if (kind === 'books') return !isMusic(r) && !r.barcode;
+  if (kind === 'cds') return isMusic(r) && r.category === 'CD';
+  if (kind === 'vinyl') return isMusic(r) && r.category === 'Vinyl';
   return true;
 }
 
 /**
  * One page of results: only the sources that can have that kind (books: Google Books and
- * Open Library; CDs and records: MusicBrainz), then quoted text and the kind checked on each.
+ * Open Library; CDs and records: MusicBrainz and Discogs), then quoted text and the kind checked on each.
  * `more` says whether the sources had a full page, so there may be more after this one.
  */
 export async function searchTitles(query: string, page = 0, signal?: AbortSignal, kind: SearchKind = 'all'): Promise<{ results: TitleResult[]; more: boolean }> {
@@ -314,6 +334,7 @@ export async function searchTitles(query: string, page = 0, signal?: AbortSignal
     books ? searchGoogle(q, page, signal).catch(() => []) : [],
     books ? searchOpenLibrary(q, page, signal).catch(() => []) : [],
     music ? searchMusicBrainz(q, page, signal, format).catch(() => []) : [],
+    music ? searchDiscogs(q, page, PAGE_SIZE, signal, kind === 'cds' ? 'CD' : kind === 'vinyl' ? 'Vinyl' : '').catch(() => []) : [],
   ]);
   const phrases = quotedPhrases(q);
   const results = mergeResults(q, lists).filter((r) => ofKind(r, kind) && containsPhrases(r, phrases));

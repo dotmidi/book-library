@@ -16,6 +16,8 @@ export const limits = {
   anilist: limiter(2100),
   /** MusicBrainz: one a second. */
   musicbrainz: limiter(1100),
+  /** 60 a minute for the whole app. */
+  discogs: limiter(1100),
   openbd: limiter(500),
   ndl: limiter(1000),
   bnf: limiter(1000),

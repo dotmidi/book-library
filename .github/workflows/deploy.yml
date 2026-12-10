@@ -46,6 +46,8 @@ jobs:
           # Set these under Settings → Secrets and variables → Actions → Variables.
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
           VITE_GOOGLE_BOOKS_API_KEY: ${{ vars.GOOGLE_BOOKS_API_KEY }}
+          VITE_DISCOGS_KEY: ${{ vars.DISCOGS_KEY }}
+          VITE_DISCOGS_SECRET: ${{ vars.DISCOGS_SECRET }}
 
       # axe (WCAG 2.2 AA) on every main screen of the build above; a violation stops the deploy.
       - name: Accessibility check

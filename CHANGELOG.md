@@ -8,6 +8,10 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.4 — 2026-12-10
+- CDs and vinyl are also found on Discogs, by title and by barcode
+- Searching an artist's name shows their own records first
+
 ## 1.12.3 — 2026-12-10
 - Search by title: show only books, CDs or vinyl
 - Put words in quotes to find exactly those words

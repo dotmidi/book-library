@@ -10,6 +10,7 @@ import { NdlProvider } from './ndl';
 import { BnfProvider } from './bnf';
 import { CrossrefProvider } from './crossref';
 import { lookupMusic } from './musicbrainz';
+import { lookupDiscogsBarcode } from './discogs';
 import { searchByTitle } from './titleSearch';
 import { guessLanguage } from '../isbnRegion';
 import { normalizeVolume } from '../volume';
@@ -69,16 +70,26 @@ export async function lookupBook(isbn13: string, opts: { force?: boolean; signal
   });
 }
 
-/** CDs, vinyl and other music by their product barcode (MusicBrainz). */
+/** CDs, vinyl and other music by their product barcode (MusicBrainz, then Discogs). */
 export async function lookupBarcode(barcode: string, opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<LookupOutcome> {
   // "music3:": results cached with album-level covers missing, or the old "Music" category, are ignored.
-  return cached(`music3:${barcode}`, opts.force, async () => {
+  // "music4:": barcodes cached as not found before Discogs was asked too are asked again.
+  return cached(`music4:${barcode}`, opts.force, async () => {
+    const errors: LookupOutcome['errors'] = [];
     try {
       const metadata = await lookupMusic(barcode, opts.signal);
-      return { metadata, sources: metadata ? ['MusicBrainz'] : [], errors: [] };
+      if (metadata) return { metadata, sources: ['MusicBrainz'], errors };
     } catch (e) {
-      return { metadata: null, sources: [], errors: [{ provider: 'MusicBrainz', message: (e as Error).message }] };
+      errors.push({ provider: 'MusicBrainz', message: (e as Error).message });
     }
+    if (opts.signal?.aborted) return { metadata: null, sources: [], errors };
+    try {
+      const metadata = await lookupDiscogsBarcode(barcode, opts.signal);
+      if (metadata) return { metadata, sources: ['Discogs'], errors: [] };
+    } catch (e) {
+      errors.push({ provider: 'Discogs', message: (e as Error).message });
+    }
+    return { metadata: null, sources: [], errors };
   });
 }
 

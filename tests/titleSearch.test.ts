@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsPhrases, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
+import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
 
 const r = (over: Partial<TitleResult>): TitleResult => ({
   key: over.isbn13 || over.barcode || Math.random().toString(),
@@ -121,4 +121,30 @@ describe('quoted words and the kind filter', () => {
     expect([book, cd, lp].filter((x) => ofKind(x, 'vinyl'))).toEqual([lp]);
     expect([book, cd, lp].filter((x) => ofKind(x, 'all'))).toHaveLength(3);
   });
+});
+
+describe('artist names and mixed scripts', () => {
+  const rec = (title: string, authors: string[]): TitleResult => ({
+    key: title, source: 'discogs', title, subtitle: '', authors, year: null, language: '', publisher: '', cover_url: '',
+    isbn13: '', isbn10: '', barcode: '1', category: 'Vinyl', rank: 0,
+  });
+
+  it('a Latin name next to Japanese text counts as its own word', () => {
+    expect(matchScore('ado', rec('Adoのベストアドバム Vol.1', []))).toBeGreaterThan(0.75);
+  });
+
+  it("typing an artist's name puts their records above titles that only contain the word", () => {
+    const best = rec('Adoのベストアドバム Vol.1', ['Ado']);
+    const other = rec('Ado/ Still', ['Thud']);
+    expect(creatorBonus('ado', best)).toBe(0.1);
+    expect(creatorBonus('ado', other)).toBe(0);
+    expect(mergeResults('ado', [[other, best]])[0]).toBe(best);
+  });
+});
+
+it('a band named like the book does not pass the book', () => {
+  const book: TitleResult = { key: 'b', source: 'google', title: 'Dune', subtitle: '', authors: ['Frank Herbert'], year: null, language: 'English', publisher: '', cover_url: '', isbn13: '9780441013593', isbn10: '', barcode: '', category: '', rank: 0 };
+  const band: TitleResult = { ...book, key: 'c', source: 'discogs', authors: ['Dune'], language: '', isbn13: '', barcode: '123456789012', category: 'Vinyl' };
+  expect(creatorBonus('dune', band)).toBe(0);
+  expect(mergeResults('dune', [[book], [band]])[0]).toBe(book);
 });
