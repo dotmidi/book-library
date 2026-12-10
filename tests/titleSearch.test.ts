@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, type TitleResult } from '../src/lib/lookup/findByTitle';
+import { containsPhrases, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
 
 const r = (over: Partial<TitleResult>): TitleResult => ({
   key: over.isbn13 || over.barcode || Math.random().toString(),
@@ -90,5 +90,35 @@ describe('merging', () => {
     expect(out.map((x) => x.title)).toEqual(['Call of the Night, Vol. 1', 'Night Call', 'Night Shift']);
     expect(out[0]).toMatchObject({ source: 'google', cover_url: 'https://ol/cover.jpg' });
     expect(out.length).toBe(3);
+  });
+});
+
+describe('quoted words and the kind filter', () => {
+  const r = (title: string, extra: Partial<TitleResult> = {}): TitleResult => ({
+    key: title, source: 'google', title, subtitle: '', authors: [], year: null, language: '', publisher: '', cover_url: '',
+    isbn13: '', isbn10: '', barcode: '', category: '', rank: 0, ...extra,
+  });
+
+  it('reads quoted text, also with curly quotes, ignoring capitals and accents', () => {
+    expect(quotedPhrases('"ultrakill" soundtrack')).toEqual(['ultrakill']);
+    expect(quotedPhrases('“Pokémon  Red” guide')).toEqual(['pokemon red']);
+    expect(quotedPhrases('no quotes here')).toEqual([]);
+  });
+
+  it('a result must contain each quoted text', () => {
+    expect(containsPhrases(r('ULTRAKILL'), ['ultrakill'])).toBe(true);
+    expect(containsPhrases(r('Ultra Kill'), ['ultrakill'])).toBe(false);
+    expect(containsPhrases(r('Official Soundtrack', { authors: ['Heaven Pierce Her'] }), ['heaven pierce'])).toBe(true);
+    expect(containsPhrases(r('Anything'), [])).toBe(true);
+  });
+
+  it('keeps only the chosen kind', () => {
+    const book = r('Dune');
+    const cd = r('Overture', { source: 'musicbrainz', barcode: '4988031825242', category: 'CD' });
+    const lp = r('Overture', { source: 'musicbrainz', barcode: '4988031825259', category: 'Vinyl' });
+    expect([book, cd, lp].filter((x) => ofKind(x, 'books'))).toEqual([book]);
+    expect([book, cd, lp].filter((x) => ofKind(x, 'cds'))).toEqual([cd]);
+    expect([book, cd, lp].filter((x) => ofKind(x, 'vinyl'))).toEqual([lp]);
+    expect([book, cd, lp].filter((x) => ofKind(x, 'all'))).toHaveLength(3);
   });
 });

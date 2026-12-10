@@ -84,6 +84,8 @@ export const t = {
   closeResults: 'Close results',
   searching: 'Searching…',
   moreResults: 'More results',
+  searchKindsLabel: 'Show',
+  searchKinds: { all: 'All', books: 'Books', cds: 'CDs', vinyl: 'Vinyl' } as Record<'all' | 'books' | 'cds' | 'vinyl', string>,
   noTitleResults: 'Nothing found.',
   addByHand: 'Add by hand',
   inYourCollection: 'In your collection',

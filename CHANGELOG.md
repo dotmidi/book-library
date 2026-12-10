@@ -8,6 +8,11 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.3 — 2026-12-10
+- Search by title: show only books, CDs or vinyl
+- Put words in quotes to find exactly those words
+- "More results" keeps your place on the page
+
 ## 1.12.2 — 2026-12-10
 - "Add all missing to wishlist" now says how many it added
 

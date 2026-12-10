@@ -127,6 +127,16 @@ test.describe('with a library', () => {
     await expect(page.getByRole('link', { name: 'Amazon.com' })).toBeHidden();
   });
 
+  test('title search with the kind switch', async ({ page }) => {
+    await open(page, '#/add');
+    await page.getByRole('textbox').first().fill('dune');
+    await page.getByRole('textbox').first().press('Enter');
+    await page.getByRole('button', { name: 'Vinyl', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Vinyl', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('section.results')).toHaveAttribute('aria-busy', 'false');
+    await expectNoViolations(page);
+  });
+
   test('tap-twice delete, armed', async ({ page }) => {
     await open(page, '#/book/lent');
     await page.getByRole('button', { name: 'Delete' }).click();

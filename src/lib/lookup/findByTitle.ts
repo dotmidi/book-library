@@ -183,7 +183,7 @@ export function mapMusicBrainzSearch(releases: MBRelease[] | undefined, offset =
     subtitle: '',
     authors: (r['artist-credit'] ?? []).map((a) => a.name ?? '').filter(Boolean),
     year: extractYear(r.date),
-    language: r['text-representation']?.language && r['text-representation'].language !== 'zxx' ? languageName(r['text-representation'].language) : '',
+    language: r['text-representation']?.language && !['zxx', 'mul'].includes(r['text-representation'].language) ? languageName(r['text-representation'].language) : '',
     publisher: '',
     cover_url: r['release-group']?.id
       ? `https://coverartarchive.org/release-group/${r['release-group'].id}/front-250`
@@ -196,9 +196,11 @@ export function mapMusicBrainzSearch(releases: MBRelease[] | undefined, offset =
   }));
 }
 
-async function searchMusicBrainz(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
-  // Releases with a barcode only: those are things you can hold (and scan).
-  const q = `release:(${query.replace(/[()"\\]/g, ' ')}) AND barcode:*`;
+async function searchMusicBrainz(query: string, page: number, signal?: AbortSignal, format = ''): Promise<TitleResult[]> {
+  // Releases with a barcode only: those are things you can hold (and scan). Quoted words stay a phrase.
+  const terms = query.replace(/[()\\]/g, ' ');
+  const balanced = (terms.match(/"/g) ?? []).length % 2 === 0 ? terms : terms.replace(/"/g, ' ');
+  const q = `release:(${balanced}) AND barcode:*${format ? ` AND format:${format}` : ''}`;
   const p = new URLSearchParams({ query: q, fmt: 'json', limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE) });
   const res = await limits.musicbrainz.fetch(`https://musicbrainz.org/ws/2/release/?${p}`, { headers: { Accept: 'application/json' } }, signal);
   if (!res.ok) return [];
@@ -270,16 +272,53 @@ export function mergeResults(query: string, lists: TitleResult[][]): TitleResult
     .map((x) => x.r);
 }
 
-/** One page of results from all three sources (a source that fails just adds nothing). */
-export async function findByTitle(query: string, page = 0, signal?: AbortSignal): Promise<TitleResult[]> {
-  const q = query.trim();
-  if (!q) return [];
+/** What to look for: everything, or only books, CDs or records. */
+export type SearchKind = 'all' | 'books' | 'cds' | 'vinyl';
+
+// MusicBrainz matches a release's format by its exact name, so every common name is listed.
+const MB_CD = '(cd OR "enhanced cd" OR "shm-cd" OR "blu-spec cd" OR "blu-spec cd2" OR hdcd OR hqcd OR "copy control cd" OR "cd-r")';
+const MB_VINYL = '(vinyl OR "12\\" vinyl" OR "10\\" vinyl" OR "7\\" vinyl")';
+
+/** Curly quotes (from a phone keyboard) count as straight ones. */
+const straightQuotes = (s: string) => s.replace(/[“”„‟″]/g, '"');
+
+/** Text typed between quotes ("ultrakill"): it must appear in a result as typed, ignoring capitals and accents. */
+export function quotedPhrases(query: string): string[] {
+  return [...straightQuotes(query).matchAll(/"([^"]+)"/g)].map((m) => fold(m[1]).replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
+
+export function containsPhrases(r: Pick<TitleResult, 'title' | 'subtitle' | 'authors'>, phrases: string[]): boolean {
+  const hay = fold([r.title, r.subtitle, ...r.authors].join(' ')).replace(/\s+/g, ' ');
+  return phrases.every((p) => hay.includes(p));
+}
+
+export function ofKind(r: Pick<TitleResult, 'category' | 'barcode' | 'source'>, kind: SearchKind): boolean {
+  if (kind === 'books') return r.source !== 'musicbrainz' && !r.barcode;
+  if (kind === 'cds') return r.source === 'musicbrainz' && r.category === 'CD';
+  if (kind === 'vinyl') return r.source === 'musicbrainz' && r.category === 'Vinyl';
+  return true;
+}
+
+/**
+ * One page of results: only the sources that can have that kind (books: Google Books and
+ * Open Library; CDs and records: MusicBrainz), then quoted text and the kind checked on each.
+ * `more` says whether the sources had a full page, so there may be more after this one.
+ */
+export async function searchTitles(query: string, page = 0, signal?: AbortSignal, kind: SearchKind = 'all'): Promise<{ results: TitleResult[]; more: boolean }> {
+  const q = straightQuotes(query.trim());
+  if (!q) return { results: [], more: false };
+  const books = kind === 'all' || kind === 'books';
+  const music = kind !== 'books';
+  const format = kind === 'cds' ? MB_CD : kind === 'vinyl' ? MB_VINYL : '';
   const lists = await Promise.all([
-    searchGoogle(q, page, signal).catch(() => []),
-    searchOpenLibrary(q, page, signal).catch(() => []),
-    searchMusicBrainz(q, page, signal).catch(() => []),
+    books ? searchGoogle(q, page, signal).catch(() => []) : [],
+    books ? searchOpenLibrary(q, page, signal).catch(() => []) : [],
+    music ? searchMusicBrainz(q, page, signal, format).catch(() => []) : [],
   ]);
-  return mergeResults(q, lists);
+  const phrases = quotedPhrases(q);
+  const results = mergeResults(q, lists).filter((r) => ofKind(r, kind) && containsPhrases(r, phrases));
+  // Each source returns up to PAGE_SIZE; a full page from any of them means there may be more.
+  return { results, more: lists.some((l) => l.length >= PAGE_SIZE) };
 }
 
 /** Typed input that should be looked up as a code (ISBN/barcode) rather than searched as a title. */

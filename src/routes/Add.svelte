@@ -44,7 +44,7 @@
   function refocus() {
     if (!finePointer || mode !== 'type') return;
     const a = document.activeElement;
-    if (!a || a === document.body) input?.focus();
+    if (!a || a === document.body) input?.focus({ preventScroll: true });
   }
 
   onMount(() => {

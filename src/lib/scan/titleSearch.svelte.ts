@@ -2,7 +2,7 @@
  * The title search on the Add page (#1). Kept outside the page so the results
  * stay while you open a result or the form and come back.
  */
-import { findByTitle, PAGE_SIZE, type TitleResult } from '../lookup/findByTitle';
+import { PAGE_SIZE, quotedPhrases, searchTitles, type SearchKind, type TitleResult } from '../lookup/findByTitle';
 import { groupResults, type ResultItem, type SeriesResult } from '../lookup/seriesResults';
 import { go } from '../router.svelte';
 import { emptyBook } from '../types';
@@ -10,6 +10,8 @@ import { scanSession } from './session.svelte';
 
 class TitleSearch {
   query = $state('');
+  /** Everything, or only books, CDs or records (kept for the next search). */
+  kind = $state<SearchKind>('all');
   /** Everything fetched so far, best first; grouped by series, `results` shows the first `shown` rows. */
   private all = $state<TitleResult[]>([]);
   private shown = $state(PAGE_SIZE);
@@ -26,6 +28,8 @@ class TitleSearch {
   /** Keys of results you picked this time (shown as "Added"). */
   picked = $state<string[]>([]);
   private page = 0;
+  /** Which search is current: an older one stops fetching pages once a new one starts. */
+  private generation = 0;
   private controller: AbortController | null = null;
 
   async search(query: string) {
@@ -38,14 +42,35 @@ class TitleSearch {
     this.picked = [];
     this.page = 0;
     this.open = true;
+    const gen = ++this.generation;
     await this.load(0);
+    if (this.narrowed) await this.fill(gen, 2);
+  }
+
+  /** Only books, CDs or records: the same words searched again. */
+  async setKind(kind: SearchKind) {
+    if (kind === this.kind) return;
+    this.kind = kind;
+    if (this.open && this.query) await this.search(this.query);
   }
 
   /** Ten more: from what's fetched already, fetching the next page when that runs short. */
   async more() {
     if (this.busy || !this.hasMore) return;
     this.shown += PAGE_SIZE;
-    if (this.grouped.length < this.shown && this.remoteMore) await this.load(this.page + 1);
+    await this.fill(this.generation, this.narrowed ? 3 : 1);
+  }
+
+  /** A filter or quoted words are on, so a page can come back nearly empty. */
+  private get narrowed() {
+    return this.kind !== 'all' || quotedPhrases(this.query).length > 0;
+  }
+
+  /** Fetch further pages (up to `pages`) while fewer rows than wanted are found. */
+  private async fill(gen: number, pages: number) {
+    for (let i = 0; i < pages && gen === this.generation && this.grouped.length < this.shown && this.remoteMore; i++) {
+      await this.load(this.page + 1);
+    }
   }
 
   private async load(page: number) {
@@ -53,13 +78,12 @@ class TitleSearch {
     this.controller = controller;
     this.busy = true;
     try {
-      const got = await findByTitle(this.query, page, controller.signal);
+      const { results: got, more } = await searchTitles(this.query, page, controller.signal, this.kind);
       if (controller.signal.aborted) return;
       const seen = new Set(this.all.map((r) => r.key));
       this.all = [...this.all, ...got.filter((r) => !seen.has(r.key))];
       this.page = page;
-      // Each source returns up to PAGE_SIZE; fewer than that from all of them together means the end.
-      this.remoteMore = got.length >= PAGE_SIZE;
+      this.remoteMore = more;
     } catch {
       if (!controller.signal.aborted) this.remoteMore = false;
     } finally {
@@ -68,6 +92,7 @@ class TitleSearch {
   }
 
   close() {
+    this.generation++;
     this.controller?.abort();
     this.open = false;
     this.busy = false;
