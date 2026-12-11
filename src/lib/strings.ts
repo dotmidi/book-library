@@ -328,7 +328,7 @@ export const t = {
   friendsTitle: 'Friends',
   shareMyLibrary: 'Share my library',
   shareIntro: 'Turn this on to get a link you can send to friends. Anyone with the link can look at your library (they can’t change anything). You can stop sharing at any time.',
-  shareWarning: 'Friends with the link can see everything in your sheet, including your notes and who you lent things to.',
+  shareWarning: "Friends don't see your notes in the app, but with the link they can open the sheet itself, notes and who you lent things to included.",
   yourNameForFriends: 'Your name, as friends will see it',
   startSharing: 'Start sharing',
   sharingAs: 'Sharing as',

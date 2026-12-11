@@ -56,5 +56,14 @@ export function formatDay(iso: string): string {
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** Short read date for small spaces: "1 Dec" this year, "Dec 2025" before. */
+export function formatDayShort(iso: string, today = new Date()): string {
+  const d = new Date(`${iso}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.getFullYear() === today.getFullYear()
+    ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
+    : d.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}
+
 /** Statuses that get a badge on library tiles ("Not read" stays quiet). */
 export const BADGE_STATUSES: ReadStatus[] = ['Currently reading', 'Read', 'Did not finish'];

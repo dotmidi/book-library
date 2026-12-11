@@ -34,6 +34,11 @@ async function get<T>(url: string): Promise<T> {
   return (await res.json()) as T;
 }
 
+/** What a friend sees of a book: everything but your notes, which are yours alone in the app. */
+export function forFriends(book: Book): Book {
+  return { ...book, notes: '' };
+}
+
 export async function readSharedLibrary(code: string): Promise<SharedLibrary> {
   const id = encodeURIComponent(code);
   const props = await get<{ sheets?: SheetInfo[] }>(
@@ -58,7 +63,7 @@ export async function readSharedLibrary(code: string): Promise<SharedLibrary> {
   const { header: head, tags } = info ? headerAndTags(info) : { header: [], tags: [] };
   const rows = values.valueRanges?.[0]?.values ?? [];
   const cols = resolveColumns(head.length ? head : ((rows[0] ?? []) as string[]), tags).columns;
-  const books = rowsToBooks(rows.slice(1), cols, 1).books;
+  const books = rowsToBooks(rows.slice(1), cols, 1).books.map(forFriends);
   const name = metaValue(values.valueRanges?.[1]?.values ?? [], 'display_name');
   return { code, name, books, loadedAt: Date.now() };
 }

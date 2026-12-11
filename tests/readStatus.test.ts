@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseReadStatus, shownStatus, withReadRules } from '../src/lib/readStatus';
+import { formatDayShort, parseReadStatus, shownStatus, withReadRules } from '../src/lib/readStatus';
 import { emptyBook } from '../src/lib/types';
 
 describe('reading status', () => {
@@ -33,5 +33,14 @@ describe('reading status', () => {
     expect(shownStatus({ ...b, category: 'CD' })).toBe('');
     expect(shownStatus({ ...b, barcode: '5099902988016' })).toBe('');
     expect(shownStatus({ ...b, category: 'Vinyl' })).toBe('');
+  });
+});
+
+describe('short read date', () => {
+  const today = new Date('2026-12-12T12:00:00');
+  it('leaves out the year this year, and the day before that', () => {
+    expect(formatDayShort('2026-12-01', today)).toBe(new Date('2026-12-01T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+    expect(formatDayShort('2025-06-14', today)).toBe(new Date('2025-06-14T12:00:00').toLocaleDateString(undefined, { month: 'short', year: 'numeric' }));
+    expect(formatDayShort('not a date', today)).toBe('not a date');
   });
 });

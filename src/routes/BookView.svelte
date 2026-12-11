@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy, untrack } from 'svelte';
   import { langAttr } from '../lib/languages';
   import Dots from '../components/Dots.svelte';
   import Cover from '../components/Cover.svelte';
@@ -15,7 +16,7 @@
   import { formatIsbn13 } from '../lib/isbn';
   import { todayIso, type Book } from '../lib/types';
   import { locationFlag } from '../lib/countries';
-  import { formatDay, shownStatus } from '../lib/readStatus';
+  import { formatDay, formatDayShort, readable, shownStatus, type ReadStatus } from '../lib/readStatus';
 
   // Own books are read from the library by id; a friend's book is passed in and shown read-only.
   let {
@@ -31,6 +32,52 @@
   let lending = $state(false);
   let lendName = $state('');
   let looking = $state(false);
+
+  // Reading status and notes change right here, without the Edit page.
+  const STATUS_ORDER: ReadStatus[] = ['Not read', 'Currently reading', 'Read', 'Did not finish'];
+  const hasStatus = $derived(!!book && !readonly && !book.wishlist && readable(book));
+
+  function setStatus(status: ReadStatus) {
+    if (!book || status === book.read_status) return;
+    library.update(book.id, { read_status: status, date_read: status === 'Read' ? book.date_read : '' });
+  }
+
+  let noteDraft = $state('');
+  let noteFor = '';
+  let noteFocused = false;
+  let noteTimer: ReturnType<typeof setTimeout> | undefined;
+  // A new book, or the note changed elsewhere (another device) while you're not typing in it.
+  $effect(() => {
+    if (!book || readonly) return;
+    const { id: bookId, notes } = book;
+    untrack(() => {
+      if (bookId !== noteFor) {
+        if (noteTimer) saveNote(); // still unsaved typing on the book you came from
+        noteFor = bookId;
+        noteDraft = notes;
+      } else if (!noteFocused) noteDraft = notes;
+    });
+  });
+
+  /** Saves to the book the note was typed on (noteFor), even if another book is open by now. */
+  function saveNote(final = false) {
+    clearTimeout(noteTimer);
+    noteTimer = undefined;
+    const current = library.get(noteFor);
+    if (!current) return;
+    const text = final ? noteDraft.trim() : noteDraft;
+    if (final) noteDraft = text;
+    if (text !== current.notes) library.update(noteFor, { notes: text });
+  }
+
+  onDestroy(() => {
+    if (noteTimer) saveNote(true);
+  });
+
+  function typedNote() {
+    clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => saveNote(), 1500);
+  }
 
   async function lend(e: Event) {
     e.preventDefault();
@@ -104,7 +151,7 @@
         <div class="row badges">
           {#if book.wishlist}<span class="chip warn">{t.wishlist}</span>{/if}
           {#if book.category}<span class="chip">{book.category}</span>{/if}
-          {#if shownStatus(book)}<span class="chip">{t.readStatusNames[book.read_status]}{book.read_status === 'Read' && book.date_read ? ` · ${formatDay(book.date_read)}` : ''}</span>{/if}
+          {#if readonly && shownStatus(book)}<span class="chip">{t.readStatusNames[book.read_status]}{book.read_status === 'Read' && book.date_read ? ` · ${formatDay(book.date_read)}` : ''}</span>{/if}
           {#if book.lent_to}<span class="chip lent">{t.lentOut}</span>{/if}
           {#if book.needs_details || !book.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
         </div>
@@ -122,6 +169,68 @@
     </div>
 
     <div class="groups">
+      {#if hasStatus}
+        <section aria-labelledby="bv-status">
+          <h2 class="group-title" id="bv-status">{t.fieldLabels.read_status}</h2>
+          <div class="seg" role="group" aria-labelledby="bv-status">
+            {#each STATUS_ORDER as s (s)}
+              {@const on = book.read_status === s}
+              <span class="segitem" class:active={on}>
+                <button
+                  aria-pressed={on}
+                  class:dated={on && s === 'Read' && !!book.date_read}
+                  onclick={() => setStatus(s)}
+                >
+                  <span class="label">{t.readStatusNames[s]}{#if on && s === 'Read' && book.date_read}{' '}<span class="when">{formatDayShort(book.date_read)}</span>{/if}</span>
+                </button>
+                {#if on && s === 'Read'}
+                  <!-- The date picker sits in the pill: a calendar icon with the real (invisible) date field on top of it. -->
+                  <span class="cal">
+                    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /></svg>
+                    <input
+                      type="date"
+                      aria-label={t.fieldLabels.date_read}
+                      value={book.date_read}
+                      max={todayIso()}
+                      onclick={(e) => {
+                        try {
+                          e.currentTarget.showPicker();
+                        } catch {
+                          /* the browser opens it itself */
+                        }
+                      }}
+                      onchange={(e) => library.update(book.id, { date_read: e.currentTarget.value })}
+                    />
+                  </span>
+                {/if}
+              </span>
+            {/each}
+          </div>
+        </section>
+      {/if}
+
+      {#if !readonly}
+        <section aria-labelledby="bv-notes">
+          <h2 class="group-title"><label id="bv-notes" for="bv-note">{t.fieldLabels.notes}</label></h2>
+          <textarea
+            id="bv-note"
+            class="note"
+            bind:value={noteDraft}
+            oninput={typedNote}
+            onfocus={() => (noteFocused = true)}
+            onblur={() => {
+              noteFocused = false;
+              saveNote(true);
+            }}
+          ></textarea>
+        </section>
+      {:else if book.notes}
+        <section aria-labelledby="bv-notes">
+          <h2 class="group-title" id="bv-notes">{t.fieldLabels.notes}</h2>
+          <div class="list notes">{book.notes}</div>
+        </section>
+      {/if}
+
       {#if !readonly && !book.wishlist}
         <section aria-labelledby="bv-lending">
           <h2 class="group-title" id="bv-lending">{t.lending}</h2>
@@ -174,13 +283,6 @@
               </li>
             {/if}
           </ul>
-        </section>
-      {/if}
-
-      {#if book.notes}
-        <section aria-labelledby="bv-notes">
-          <h2 class="group-title" id="bv-notes">{t.fieldLabels.notes}</h2>
-          <div class="list notes">{book.notes}</div>
         </section>
       {/if}
 
@@ -290,6 +392,84 @@
   .nowrap input {
     flex: 1;
     min-width: 0;
+  }
+  .seg {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+    gap: 3px;
+    padding: 3px;
+    background: var(--surface-2);
+    border-radius: 14px;
+  }
+  .segitem {
+    display: flex;
+    align-items: center;
+    border-radius: 11px;
+  }
+  .segitem.active {
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .segitem button {
+    flex: 1;
+    border: 0;
+    background: transparent;
+    min-height: 40px;
+    padding: 0.25rem 0.75rem;
+    font-size: 0.95rem;
+    border-radius: 11px;
+  }
+  .segitem.active button {
+    font-weight: 600;
+  }
+  /* "Read · 1 Dec" stays on one line: "Read" keeps the size of the other choices; only the date gets smaller in a narrow pill. */
+  .segitem button {
+    container-type: inline-size;
+    min-width: 0;
+  }
+  .label {
+    white-space: nowrap;
+  }
+  .when {
+    margin-left: 0.2em;
+    font-size: min(0.85rem, 11cqi);
+    font-weight: 400;
+    color: var(--muted);
+  }
+  .cal {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 40px;
+    flex-shrink: 0;
+    color: var(--muted);
+    border-radius: 11px;
+  }
+  .cal input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .cal:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  .group-title label {
+    font: inherit;
+    color: inherit;
+  }
+  .note {
+    width: 100%;
+    min-height: 5.5rem;
+    field-sizing: content;
+    resize: vertical;
   }
   .notes {
     padding: var(--s3) var(--s4);

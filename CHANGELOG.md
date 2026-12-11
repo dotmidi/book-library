@@ -8,6 +8,11 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.5 — 2026-12-11
+- Change the reading status and notes right on the book page, without Edit
+- Pick the read date from the Read button
+- Friends no longer see your notes
+
 ## 1.12.4 — 2026-12-10
 - CDs and vinyl are also found on Discogs, by title and by barcode
 - Searching an artist's name shows their own records first

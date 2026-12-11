@@ -137,6 +137,18 @@ test.describe('with a library', () => {
     await expectNoViolations(page);
   });
 
+  test('book page: status and notes without Edit', async ({ page }) => {
+    await open(page, '#/book/novel');
+    await page.getByRole('button', { name: 'Currently reading' }).click();
+    await expect(page.getByLabel('Date read')).toHaveCount(0);
+    await page.getByRole('button', { name: /^Read/ }).click();
+    await expect(page.getByRole('button', { name: /^Read/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByLabel('Date read')).toHaveCount(1);
+    await page.getByRole('textbox', { name: 'Notes' }).fill('A note');
+    await page.getByRole('textbox', { name: 'Notes' }).blur();
+    await expectNoViolations(page);
+  });
+
   test('tap-twice delete, armed', async ({ page }) => {
     await open(page, '#/book/lent');
     await page.getByRole('button', { name: 'Delete' }).click();
