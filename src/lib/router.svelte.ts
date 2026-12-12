@@ -28,13 +28,48 @@ function parse(): Route {
   return { name: 'notfound', params: {}, query };
 }
 
+/** List pages keep your place: coming back from a book puts you where you were. Others open at the top. */
+const KEEPS_PLACE: Route['name'][] = ['library', 'friend'];
+const SCROLL_KEY = 'bl.scroll';
+
+function loadPlaces(): Record<string, number> {
+  try {
+    return JSON.parse(sessionStorage.getItem(SCROLL_KEY) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
+/** Scroll to y once the page is tall enough (it renders over a frame or two). */
+function scrollBackTo(y: number) {
+  const started = performance.now();
+  const step = () => {
+    window.scrollTo(0, y);
+    if (Math.abs(window.scrollY - y) > 2 && performance.now() - started < 1500) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
 class Router {
   route = $state<Route>(parse());
+  private places = typeof window === 'undefined' ? {} : loadPlaces();
   constructor() {
     if (typeof window !== 'undefined') {
-      addEventListener('hashchange', () => {
+      // The app decides where each page starts, not the browser.
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      addEventListener('hashchange', (e) => {
+        // Still the page you're leaving: remember how far down you were.
+        const from = new URL(e.oldURL).hash || '#/';
+        this.places[from] = window.scrollY;
+        try {
+          sessionStorage.setItem(SCROLL_KEY, JSON.stringify(this.places));
+        } catch {
+          /* ignore */
+        }
         this.route = parse();
+        const y = KEEPS_PLACE.includes(this.route.name) ? (this.places[location.hash || '#/'] ?? 0) : 0;
         window.scrollTo(0, 0);
+        if (y > 0) scrollBackTo(y);
       });
     }
   }

@@ -54,7 +54,8 @@
   let shelf = $state<Shelf>(load<Shelf>('shelf', 'owned'));
   let sort = $state<Sort>(load<Sort>('sort', 'recent', true));
   let view = $state<View>(load<View>('view', 'grid', true));
-  let limit = $state(120);
+  // How many are shown (Show more), kept too, so coming back finds the book you opened.
+  let limit = $state(Math.max(120, Number(load<string>('limit', '120')) || 120));
 
   // Select mode (bulk edit)
   let selecting = $state(false);
@@ -63,6 +64,7 @@
 
   $effect(() => {
     persist('q', query);
+    persist('limit', String(limit));
     for (const k of FILTER_KEYS) persist(k, picks[k].length ? JSON.stringify(picks[k]) : '');
     persist('shelf', shelf);
     persist('sort', sort, true);

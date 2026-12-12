@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.13.1 — 2026-12-12
+- Going back from a book puts you where you were in the Library
+
 ## 1.13.0 — 2026-12-12
 - Book pages show what the book is about; tap it to read it all
 - Summaries are saved in your sheet, and you can change them in Edit

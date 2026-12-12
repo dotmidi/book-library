@@ -20,7 +20,7 @@ const BOOKS: Book[] = [
   book({ id: 'wish', title: 'The Silmarillion', authors: ['J. R. R. Tolkien'], wishlist: true }),
 ];
 
-async function seed(page: Page) {
+async function seed(page: Page, books: Book[] = BOOKS) {
   await page.context().route(/^https?:\/\/(?!localhost)/, (r) => r.abort());
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -37,7 +37,7 @@ async function seed(page: Page) {
       tx.onerror = () => reject(tx.error);
     });
     db.close();
-  }, BOOKS);
+  }, books);
   // Start again so the app finds the saved library (a new #… alone doesn't reload the page).
   await page.reload();
   await expect(page.locator('main h1')).toBeVisible();
@@ -61,6 +61,31 @@ test('sign-in screen', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await expectNoViolations(page);
+});
+
+test('library: coming back from a book keeps your place', async ({ page }) => {
+  const many = Array.from({ length: 60 }, (_, i) => book({ id: `b${i}`, title: `Book ${i}`, authors: ['Someone'], category: 'Novel', date_added: '2026-11-20' }));
+  await seed(page, many);
+  const tile = page.locator('.grid a.tile').nth(30);
+  await tile.scrollIntoViewIfNeeded();
+  const before = await page.evaluate(() => window.scrollY);
+  expect(before).toBeGreaterThan(200);
+  const title = (await tile.locator('.ttitle').innerText()).trim();
+  await tile.click();
+  await expect(page.locator('main h1')).toHaveText(title);
+  // With the browser's back button…
+  await page.goBack();
+  await expect(page.locator('.grid')).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 5);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(before + 5);
+  // …and with the page's own Library link.
+  await tile.click();
+  await expect(page.locator('main h1')).toHaveText(title);
+  await page.getByRole('link', { name: '‹ Library' }).click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(before - 5);
+  // Other pages still open at the top.
+  await page.getByRole('link', { name: 'Stats' }).first().click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test.describe('with a library', () => {
