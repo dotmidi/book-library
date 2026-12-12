@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.13.4 — 2026-12-12
+- Wishlist items use the paperback, not the e-book, so shops open the paperback
+
 ## 1.13.3 — 2026-12-12
 - Shop menu starts with Amazon.nl, with Donner for books and Discogs for CDs and vinyl
 

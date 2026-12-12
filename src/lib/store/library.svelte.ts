@@ -25,6 +25,8 @@ import { formatVolume } from '../volume';
 import { splitParallelTitle } from '../titles';
 import { defaultCategory } from '../categories';
 import { findCover } from '../lookup/covers';
+import { paperbackFor } from '../lookup/paperback';
+import { isbn13to10 } from '../isbn';
 import { emptyBook, newId, todayIso, type Book } from '../types';
 import { withReadRules } from '../readStatus';
 import * as db from './db';
@@ -74,6 +76,7 @@ class Library {
   private cacheTimer: ReturnType<typeof setTimeout> | undefined;
   private started = false;
   private coversTried = new Set<string>();
+  private fillingPaperbacks = false;
   private fillingCovers = false;
 
   /** @param redirectError message from handleRedirectReturn(), which main.ts runs first */
@@ -214,6 +217,7 @@ class Library {
     await this.saveCacheNow();
     void this.fillCategories();
     void this.fillMissingCovers();
+    void this.fillPaperbacks();
   }
 
   /** Reload everything from the sheet (pull to refresh / "Refresh" button). */
@@ -278,6 +282,7 @@ class Library {
     // Appended like in the sheet, so "recently added" sorting matches after a reload.
     this.books = [...this.books, b];
     await this.enqueue({ kind: 'add', book: b });
+    if (b.wishlist && b.isbn13) void this.fillPaperbacks();
     return b;
   }
 
@@ -319,6 +324,26 @@ class Library {
       }
     } finally {
       this.fillingCovers = false;
+    }
+  }
+
+  /**
+   * Wishlist items with an e-book's ISBN get the paperback's, so shops open the paperback.
+   * Runs in the background after loading; each ISBN is only looked up once (see paperbackFor).
+   */
+  async fillPaperbacks() {
+    if (this.fillingPaperbacks) return;
+    this.fillingPaperbacks = true;
+    try {
+      for (const b of this.books.filter((x) => x.wishlist && x.isbn13)) {
+        const print = await paperbackFor(b.isbn13, b.authors[0] ?? '');
+        // Not when that paperback is already in the library (owned, or listed twice).
+        if (!print || this.findByIsbn(print)) continue;
+        const now = this.get(b.id);
+        if (now?.wishlist && now.isbn13 === b.isbn13) await this.update(b.id, { isbn13: print, isbn10: print.startsWith('978') ? isbn13to10(print) : '' });
+      }
+    } finally {
+      this.fillingPaperbacks = false;
     }
   }
 

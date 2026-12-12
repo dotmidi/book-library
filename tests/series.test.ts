@@ -151,6 +151,17 @@ describe('isNovel', () => {
 });
 
 describe('mapVolumes', () => {
+  it('prefers the printed edition over the e-book (shops open the e-book for its ISBN)', () => {
+    const id = (i: string) => [{ type: 'ISBN_13', identifier: i }];
+    const ebook = { saleInfo: { isEbook: true }, volumeInfo: { title: 'Bless 4', industryIdentifiers: id('9798894784199'), imageLinks: { thumbnail: 'https://x/e4' } } };
+    const print = { saleInfo: { isEbook: false }, volumeInfo: { title: 'Bless 4', industryIdentifiers: id('9798888772768') } };
+    for (const items of [[ebook, print], [print, ebook]]) {
+      const v = mapVolumes('Bless', items).get(4);
+      expect(v?.isbn13).toBe('9798888772768');
+      expect(v?.cover).toBe('https://x/e4');
+    }
+    expect(mapVolumes('Bless', [ebook]).get(4)?.isbn13).toBe('9798894784199');
+  });
   it('uses an omnibus for both volumes unless a single one is listed', () => {
     const m = mapVolumes('Ojojojo', [
       { volumeInfo: { title: 'Ojojojo Vol. 3-4', imageLinks: { thumbnail: 'https://x/34' } } },

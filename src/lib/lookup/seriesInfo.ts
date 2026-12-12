@@ -85,6 +85,7 @@ export function pickCandidate(cands: SeriesCandidate[], name: string, preferNove
 }
 
 interface GBItem {
+  saleInfo?: { isEbook?: boolean };
   volumeInfo?: {
     title?: string;
     subtitle?: string;
@@ -104,6 +105,7 @@ export function mapVolumes(name: string, items: GBItem[], lang = '', kind: Editi
   const key = seriesKey(name);
   const out = new Map<number, VolumeInfo>();
   const omnibus = new Set<number>();
+  const ebooks = new Set<number>();
   for (const it of items) {
     const v = it.volumeInfo;
     if (!v?.title) continue;
@@ -121,15 +123,25 @@ export function mapVolumes(name: string, items: GBItem[], lang = '', kind: Editi
       cover: (v.imageLinks?.thumbnail ?? '').replace(/^http:/, 'https:').replace(/&edge=curl/, ''),
       published: v.publishedDate ?? '',
     };
+    // Shops open an e-book ISBN's e-book, so the printed edition wins when Google lists both.
+    const ebook = it.saleInfo?.isEbook === true;
     // An omnibus ("Vol. 3-4") stands in for each volume it contains, unless a single volume is listed too.
     for (let n = p.volume; n <= (p.to ?? p.volume); n++) {
       const prev = out.get(n);
       const replacesOmnibus = !p.to && omnibus.has(n);
-      const better = !prev || (!prev.cover && info.cover) || (!prev.isbn13 && info.isbn13 && !!info.cover === !!prev.cover);
+      const prevEbook = ebooks.has(n);
+      const printOverEbook = !!prev && prevEbook && !ebook && !!info.isbn13;
+      const ebookOverPrint = !!prev && !prevEbook && ebook && !!prev.isbn13;
+      const better = !ebookOverPrint && (!prev || printOverEbook || (!prev.cover && info.cover) || (!prev.isbn13 && info.isbn13 && !!info.cover === !!prev.cover));
       if (replacesOmnibus || (better && !(p.to && prev && !omnibus.has(n)))) {
-        out.set(n, { ...info, volume: n });
+        out.set(n, { ...info, volume: n, cover: info.cover || (prev?.cover ?? '') });
+        if (ebook) ebooks.add(n);
+        else ebooks.delete(n);
         if (p.to) omnibus.add(n);
         else omnibus.delete(n);
+      } else if (ebookOverPrint && prev && !prev.cover && info.cover && !p.to) {
+        // The paperback stays, with the e-book's cover (it's the same art).
+        out.set(n, { ...prev, cover: info.cover });
       }
     }
   }
@@ -213,7 +225,7 @@ const DAY = 24 * 3600 * 1000;
 
 /** AniList + Google Books facts for a series, cached on this device (two weeks; a day if nothing was found). */
 export async function seriesFacts(name: string, language: string, author = '', kind: EditionKind = '', force = false): Promise<SeriesFacts> {
-  const cacheKey = `series6:${seriesKey(name)}:${language}:${seriesKey(author)}:${kind}`;
+  const cacheKey = `series7:${seriesKey(name)}:${language}:${seriesKey(author)}:${kind}`;
   if (!force) {
     const c = (await getLookup(cacheKey)) as unknown as { facts?: SeriesFacts } | undefined;
     const maxAge = c?.facts?.volumes.length ? 14 * DAY : DAY;
