@@ -279,6 +279,10 @@ export const t = {
   allCategories: 'All categories',
   noCategory: 'No category',
   noStatus: 'No reading status',
+  noLanguage: 'No language',
+  authorOrArtist: 'Author / artist',
+  nChosen: (n: number) => `${n} chosen`,
+  firstLetterOf: (what: string) => `${what}: first letter`,
 
   // library shelves & select mode
   myBooks: 'Collection',

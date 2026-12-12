@@ -1,6 +1,8 @@
 <script lang="ts">
   import { langAttr } from '../lib/languages';
   import Cover from './Cover.svelte';
+  import { warmCovers } from '../lib/coverCache';
+  import { sharpCover } from '../lib/lookup/covers';
   import BulkBar from './BulkBar.svelte';
   import { t } from '../lib/strings';
   import { displayTitle, matchesQuery, sortKeyAuthor, titleSortKey, uniqueSorted } from '../lib/search';
@@ -9,6 +11,8 @@
   import { countKinds } from '../lib/categories';
   import { BADGE_STATUSES, READ_STATUSES, formatDay, readable, shownStatus } from '../lib/readStatus';
   import { library } from '../lib/store/library.svelte';
+  import { FILTER_KEYS, NONE, matchesPicks, noPicks, parseStored, type FilterKey, type Picks } from '../lib/libraryFilters';
+  import { fold } from '../lib/search';
 
   let {
     books,
@@ -27,7 +31,6 @@
   type Sort = 'recent' | 'title' | 'author' | 'year';
   type View = 'grid' | 'list';
   type Shelf = 'owned' | 'wishlist' | 'lent';
-  const NONE = '__none';
 
   function load<T extends string>(key: string, fallback: T, local = false): T {
     try {
@@ -46,10 +49,8 @@
 
   // Filters live in sessionStorage so they survive opening a book and coming back.
   let query = $state(load<string>('q', ''));
-  let location = $state(load<string>('loc', ''));
-  let category = $state(load<string>('cat', ''));
-  let tag = $state(load<string>('tag', ''));
-  let status = $state(load<string>('status', ''));
+  // Several values per filter, saved as JSON lists (older single values are read too).
+  let picks = $state<Picks>(Object.fromEntries(FILTER_KEYS.map((k) => [k, parseStored(load<string>(k === 'status' ? 'status' : k, ''))])) as Picks);
   let shelf = $state<Shelf>(load<Shelf>('shelf', 'owned'));
   let sort = $state<Sort>(load<Sort>('sort', 'recent', true));
   let view = $state<View>(load<View>('view', 'grid', true));
@@ -62,10 +63,7 @@
 
   $effect(() => {
     persist('q', query);
-    persist('loc', location);
-    persist('cat', category);
-    persist('tag', tag);
-    persist('status', status);
+    for (const k of FILTER_KEYS) persist(k, picks[k].length ? JSON.stringify(picks[k]) : '');
     persist('shelf', shelf);
     persist('sort', sort, true);
     persist('view', view, true);
@@ -93,32 +91,66 @@
   const locations = $derived(uniqueSorted(shelfBooks.map((b) => b.location)));
   const categories = $derived(uniqueSorted(shelfBooks.map((b) => b.category)));
   const tags = $derived(uniqueSorted(shelfBooks.flatMap((b) => b.tags)));
+  const languages = $derived(uniqueSorted(shelfBooks.map((b) => b.language)));
+  const authors = $derived(uniqueSorted(shelfBooks.flatMap((b) => b.authors)));
   // Reading status only applies to owned things you read (not the wishlist, not music).
   const hasStatusFilter = $derived(shelf === 'owned' && shelfBooks.some(readable));
-  const statusOn = $derived(hasStatusFilter ? status : '');
-  const filtersOn = $derived(Boolean(query || location || category || tag || statusOn));
+  // Reading status choices only count on the shelf that has them.
+  const activePicks = $derived<Picks>({ ...picks, status: hasStatusFilter ? picks.status : [] });
+  const filtersOn = $derived(Boolean(query) || FILTER_KEYS.some((k) => activePicks[k].length));
   let panel = $state(false);
+  /** The filter whose choices are open in the panel. */
+  let openFilter = $state<FilterKey | ''>('');
+  /** Long lists (authors): the first letter whose names are shown. */
+  let letter = $state('');
 
-  /** Filters you've set, as removable chips under the search box. */
+  interface FilterDef {
+    key: FilterKey;
+    label: string;
+    values: string[];
+    none?: string;
+    name: (v: string) => string;
+  }
+  const plain = (v: string) => v;
+  const filterDefs = $derived<FilterDef[]>(
+    (<FilterDef[]>[
+      { key: 'cat', label: t.fieldLabels.category, values: categories, none: t.noCategory, name: plain },
+      { key: 'lang', label: t.fieldLabels.language, values: languages, none: t.noLanguage, name: plain },
+      { key: 'author', label: t.authorOrArtist, values: authors, name: plain },
+      { key: 'loc', label: t.fieldLabels.location, values: locations, none: t.noLocation, name: (v: string) => (locationFlag(v) ? `${locationFlag(v)} ${v}` : v) },
+      { key: 'tag', label: t.fieldLabels.tags, values: tags, name: plain },
+      ...(hasStatusFilter ? [{ key: 'status', label: t.statusShort, values: [...READ_STATUSES], none: t.noStatus, name: (v: string) => t.readStatusNames[v] }] : []),
+    ]).filter((d) => d.values.length),
+  );
+  const choiceName = (d: FilterDef, v: string) => (v === NONE ? (d.none ?? v) : d.name(v));
+
+  function togglePick(key: FilterKey, v: string) {
+    picks[key] = picks[key].includes(v) ? picks[key].filter((x) => x !== v) : [...picks[key], v];
+  }
+
+  /** A long list (authors) is picked by first letter: A–Z, and # for everything else (Japanese names…). */
+  const isLong = (d: FilterDef) => d.values.length > 24;
+  const firstLetter = (v: string) => {
+    const c = fold(v.trim()).charAt(0).toUpperCase();
+    return c >= 'A' && c <= 'Z' ? c : '#';
+  };
+  /** Only the letters names in this list start with. */
+  const lettersOf = (d: FilterDef) => [...new Set(d.values.map(firstLetter))].sort((a, b) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)));
+  function shownChoices(d: FilterDef): string[] {
+    if (!isLong(d)) return d.none ? [...d.values, NONE] : d.values;
+    return letter ? d.values.filter((v) => firstLetter(v) === letter) : [];
+  }
+
+  /** Every value you've chosen, as removable chips under the search box. */
   const activeFilters = $derived(
-    [
-      location && { key: 'loc', label: location === NONE ? t.noLocation : location, clear: () => (location = '') },
-      category && { key: 'cat', label: category === NONE ? t.noCategory : category, clear: () => (category = '') },
-      tag && { key: 'tag', label: tag, clear: () => (tag = '') },
-      statusOn && { key: 'status', label: statusOn === NONE ? t.noStatus : t.readStatusNames[statusOn], clear: () => (status = '') },
-    ].filter((f): f is { key: string; label: string; clear: () => string } => !!f),
+    filterDefs.flatMap((d) => activePicks[d.key].map((v) => ({ key: `${d.key}:${v}`, label: choiceName(d, v), clear: () => togglePick(d.key, v) }))),
   );
   const activeCount = $derived(activeFilters.length);
 
   const filtered = $derived.by(() => {
-    const eq = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
     const out = shelfBooks.filter(
       (b) =>
-        matchesQuery(b, query) &&
-        (!location || (location === NONE ? !b.location : eq(b.location, location))) &&
-        (!category || (category === NONE ? !b.category : eq(b.category, category))) &&
-        (!tag || b.tags.some((x) => eq(x, tag))) &&
-        (!statusOn || (statusOn === NONE ? readable(b) && !shownStatus(b) : shownStatus(b) === statusOn)),
+        matchesQuery(b, query) && matchesPicks(b, activePicks),
     );
     const cmp: Record<Sort, (a: Book, b: Book) => number> = {
       recent: (a, b) => (b.date_added || '').localeCompare(a.date_added || ''),
@@ -132,12 +164,18 @@
   });
   const visible = $derived(filtered.slice(0, limit));
 
+  // Once the page has settled, load the rest of this shelf's covers in the background,
+  // so filtering or sorting doesn't make pictures pop in one by one.
+  $effect(() => {
+    const urls = shelfBooks.filter((b) => b.cover_url).map((b) => sharpCover(b.cover_url));
+    let stop = () => {};
+    const timer = setTimeout(() => (stop = warmCovers(urls)), 1500);
+    return () => (clearTimeout(timer), stop());
+  });
+
   function clear() {
     query = '';
-    location = '';
-    category = '';
-    tag = '';
-    status = '';
+    picks = noPicks();
   }
 
   function toggle(id: string) {
@@ -212,7 +250,7 @@
     <div class="toolbar">
       <label class="visually-hidden" for="{storagePrefix}-q">{t.searchPlaceholder}</label>
       <input id="{storagePrefix}-q" type="search" bind:value={query} placeholder={t.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
-      <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => (panel = !panel)}>
+      <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => ((panel = !panel), (openFilter = ''), (letter = ''))}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
         {t.filter}
         {#if activeCount}<span class="badge">{activeCount}</span>{/if}
@@ -237,47 +275,40 @@
     </div>
 
     {#if panel}
-      <ul class="list panel" id="{storagePrefix}-filters">
-        {#if locations.length}
-          <li class="list-row">
-            <label class="grow" for="{storagePrefix}-loc">{t.fieldLabels.location}</label>
-            <select id="{storagePrefix}-loc" bind:value={location}>
-              <option value="">{t.all}</option>
-              {#each locations as l}<option value={l} aria-label={l}>{locationFlag(l) ? `${locationFlag(l)} ` : ''}{l}</option>{/each}
-              <option value={NONE}>{t.noLocation}</option>
-            </select>
-          </li>
-        {/if}
-        {#if categories.length}
-          <li class="list-row">
-            <label class="grow" for="{storagePrefix}-cat">{t.fieldLabels.category}</label>
-            <select id="{storagePrefix}-cat" bind:value={category}>
-              <option value="">{t.all}</option>
-              {#each categories as c}<option value={c}>{c}</option>{/each}
-              <option value={NONE}>{t.noCategory}</option>
-            </select>
-          </li>
-        {/if}
-        {#if tags.length}
-          <li class="list-row">
-            <label class="grow" for="{storagePrefix}-tag">{t.fieldLabels.tags}</label>
-            <select id="{storagePrefix}-tag" bind:value={tag}>
-              <option value="">{t.all}</option>
-              {#each tags as tg}<option value={tg}>{tg}</option>{/each}
-            </select>
-          </li>
-        {/if}
-        {#if hasStatusFilter}
-          <li class="list-row">
-            <label class="grow" for="{storagePrefix}-status">{t.statusShort}</label>
-            <select id="{storagePrefix}-status" bind:value={status}>
-              <option value="">{t.all}</option>
-              {#each READ_STATUSES as st (st)}<option value={st}>{t.readStatusNames[st]}</option>{/each}
-              <option value={NONE}>{t.noStatus}</option>
-            </select>
-          </li>
-        {/if}
-      </ul>
+      <!-- One button per filter, side by side; the open one's choices show underneath. -->
+      <div class="panel" id="{storagePrefix}-filters">
+        <div class="fbar">
+          {#each filterDefs as d (d.key)}
+            {@const n = activePicks[d.key].length}
+            <button
+              class="fpill"
+              class:open={openFilter === d.key}
+              class:on={n > 0}
+              aria-expanded={openFilter === d.key}
+              aria-controls="{storagePrefix}-choices"
+              onclick={() => ((openFilter = openFilter === d.key ? '' : d.key), (letter = ''))}
+            >
+              {d.label}{#if n}<span class="badge" aria-label={t.nChosen(n)}>{n}</span>{/if}
+            </button>
+          {/each}
+        </div>
+        {#each filterDefs.filter((d) => d.key === openFilter) as d (d.key)}
+          <div class="choices" id="{storagePrefix}-choices">
+            {#if isLong(d)}
+              <div class="letters" role="group" aria-label={t.firstLetterOf(d.label)}>
+                {#each lettersOf(d) as l (l)}
+                  <button class="letter" aria-pressed={letter === l} onclick={() => (letter = letter === l ? '' : l)}>{l}</button>
+                {/each}
+              </div>
+            {/if}
+            <div class="chiprow" class:below={isLong(d) && letter} role="group" aria-label={d.label}>
+              {#each shownChoices(d) as v (v)}
+                <button class="pick" class:none={v === NONE} aria-pressed={picks[d.key].includes(v)} onclick={() => togglePick(d.key, v)}>{choiceName(d, v)}</button>
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
     {/if}
 
     {#if activeCount}
@@ -489,18 +520,94 @@
     display: inline-grid;
     place-items: center;
   }
+  /* The filters in a box of their own: the buttons, and under a line the open one's choices. */
   .panel {
     margin-bottom: var(--s2);
+    padding: var(--s3);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
   }
-  .panel label {
-    margin: 0;
-    font-size: 1rem;
+  .fbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+  /* Each line of filter buttons fills the whole width: no gap at the end of a line. */
+  .fpill {
+    flex: 1 1 auto;
+    justify-content: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0.2rem 0.85rem;
+    font-size: 0.92rem;
+    background: var(--surface-2);
+    border-color: transparent;
+  }
+  .fpill.on {
+    background: var(--primary-soft);
+    color: var(--primary);
+    border-color: transparent;
+  }
+  .fpill.open {
+    border-color: var(--primary);
+    box-shadow: inset 0 0 0 1px var(--primary);
+  }
+  .choices {
+    margin-top: var(--s3);
+    padding-top: var(--s3);
+    border-top: 1px solid var(--border);
+  }
+  /* First letters of a long list: small round buttons in a wrapping row. */
+  .letters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .letter {
+    width: 36px;
+    min-width: 36px;
+    height: 36px;
+    min-height: 36px;
+    padding: 0;
+    border-radius: 50%;
+    border: 0;
+    background: var(--surface-2);
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .letter[aria-pressed='true'] {
+    background: var(--primary);
+    color: var(--primary-ink);
+  }
+  .chiprow.below {
+    margin-top: var(--s3);
+  }
+  .chiprow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s2);
+  }
+  /* A choice: a pill that's filled in when chosen. */
+  .pick {
+    min-height: 34px;
+    padding: 0.2rem 0.8rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 0.92rem;
     font-weight: 500;
   }
-  .panel select {
-    width: 55%;
-    min-height: 38px;
-    padding: 0.3rem 0.6rem;
+  .pick.none {
+    font-style: italic;
+  }
+  .pick[aria-pressed='true'] {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--primary-ink);
   }
   .chosen {
     display: flex;

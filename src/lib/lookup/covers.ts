@@ -103,6 +103,14 @@ async function googleCover(title: string, author: string): Promise<string> {
 
 const DAY = 24 * 3600 * 1000;
 const inFlight = new Map<string, Promise<string>>();
+/** Covers already found this session, for showing them without waiting. */
+const known = new Map<string, string>();
+const coverKey = (b: CoverQuery) => `cover1:${b.isbn13 || seriesKey(b.title ?? '')}`;
+
+/** A cover findCover already found this session ('' if none yet). */
+export function knownCover(b: CoverQuery): string {
+  return known.get(coverKey(b)) ?? '';
+}
 
 export interface CoverQuery {
   isbn13?: string;
@@ -113,7 +121,7 @@ export interface CoverQuery {
 
 /** A cover for a book that has none ('' when no source has one). Cached per book on this device. */
 export function findCover(b: CoverQuery): Promise<string> {
-  const key = `cover1:${b.isbn13 || seriesKey(b.title ?? '')}`;
+  const key = coverKey(b);
   if (key === 'cover1:') return Promise.resolve('');
   let p = inFlight.get(key);
   if (!p) {
@@ -130,7 +138,10 @@ export function findCover(b: CoverQuery): Promise<string> {
       }
       await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now(), cover } as never);
       return cover;
-    })();
+    })().then((cover) => {
+      if (cover) known.set(key, cover);
+      return cover;
+    });
     inFlight.set(key, p);
   }
   return p;

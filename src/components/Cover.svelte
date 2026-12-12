@@ -1,14 +1,19 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import type { Book } from '../lib/types';
-  import { findCover, sharpCover } from '../lib/lookup/covers';
+  import { findCover, knownCover, sharpCover } from '../lib/lookup/covers';
+  import { loadedCovers } from '../lib/coverCache';
   import { isMusic } from '../lib/categories';
 
   let { book, size = 'md' }: { book: Book; size?: 'sm' | 'md' | 'lg' } = $props();
   let failed = $state(false);
   /** A cover found by findCover when the book has none (or its link is dead). */
-  let found = $state('');
+  // A cover found earlier this session shows straight away instead of after a lookup.
+  let found = $state(untrack(() => (book.cover_url ? '' : knownCover(book))));
+  let lastUrl = untrack(() => book.cover_url);
   $effect(() => {
-    void book.cover_url;
+    if (book.cover_url === lastUrl) return;
+    lastUrl = book.cover_url;
     failed = false;
     found = '';
   });
@@ -30,11 +35,24 @@
     return h;
   });
   const src = $derived(book.cover_url && !failed ? sharpCover(book.cover_url) : found ? sharpCover(found) : '');
+  /** A picture this page hasn't shown yet fades in when it arrives instead of popping in. */
+  const fresh = $derived(!loadedCovers.has(src));
+  let loaded = $state(false);
 </script>
 
 <div class="cover {size}" class:square={isMusic(book)} style="--hue: {hue}">
   {#if src}
-    <img {src} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror={() => (failed = true)} />
+    <img
+      {src}
+      alt=""
+      loading={fresh ? 'lazy' : 'eager'}
+      decoding={fresh ? 'async' : 'sync'}
+      referrerpolicy="no-referrer"
+      class:fade={fresh}
+      class:in={loaded}
+      onload={() => ((loaded = true), loadedCovers.add(src))}
+      onerror={() => (failed = true)}
+    />
   {:else}
     <div class="placeholder">
       <span class="ptitle">{book.title || book.isbn13 || book.barcode || '?'}</span>
@@ -72,6 +90,18 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+  img.fade {
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+  img.fade.in {
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    img.fade {
+      transition: none;
+    }
   }
   .placeholder {
     width: 100%;

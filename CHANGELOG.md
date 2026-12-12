@@ -8,6 +8,11 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.7 — 2026-12-12
+- Filter the Library by language and by author or artist
+- Pick several values in one filter, like Manga and Novel together
+- Covers no longer pop in when you filter
+
 ## 1.12.6 — 2026-12-12
 - See everything you lent out in the Library, with who has it and since when
 - Mark lent items as returned right from that list

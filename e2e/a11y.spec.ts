@@ -71,6 +71,16 @@ test.describe('with a library', () => {
     await expectNoViolations(page);
     await page.getByRole('button', { name: 'Filter' }).click();
     await expectNoViolations(page);
+    // Several values in one filter, plus a second filter.
+    await page.getByRole('button', { name: 'Category', exact: true }).click();
+    await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: 'Manga' }).click();
+    await page.getByRole('group', { name: 'Category' }).getByRole('button', { name: 'Novel' }).click();
+    await expect(page.getByRole('group', { name: 'Category' }).getByRole('button', { name: 'Novel' })).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Language', exact: true }).click();
+    await page.getByRole('group', { name: 'Language' }).getByRole('button', { name: 'English' }).click();
+    await expect(page.locator('.count-line')).toContainText('of');
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
     await page.getByRole('button', { name: 'List', exact: true }).click();
     await expectNoViolations(page);
     await page.getByRole('button', { name: 'Select' }).click();
