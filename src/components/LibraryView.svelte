@@ -7,7 +7,8 @@
   import type { Book } from '../lib/types';
   import { locationFlag } from '../lib/countries';
   import { countKinds } from '../lib/categories';
-  import { BADGE_STATUSES, READ_STATUSES, readable, shownStatus } from '../lib/readStatus';
+  import { BADGE_STATUSES, READ_STATUSES, formatDay, readable, shownStatus } from '../lib/readStatus';
+  import { library } from '../lib/store/library.svelte';
 
   let {
     books,
@@ -25,7 +26,7 @@
 
   type Sort = 'recent' | 'title' | 'author' | 'year';
   type View = 'grid' | 'list';
-  type Shelf = 'owned' | 'wishlist';
+  type Shelf = 'owned' | 'wishlist' | 'lent';
   const NONE = '__none';
 
   function load<T extends string>(key: string, fallback: T, local = false): T {
@@ -72,6 +73,22 @@
 
   const owned = $derived(books.filter((b) => !b.wishlist));
   const wished = $derived(books.filter((b) => b.wishlist));
+  // What you've lent out, longest away first (your own library only: friends never see it).
+  const lent = $derived(
+    readonly
+      ? []
+      : owned.filter((b) => b.lent_to).sort((a, b) => (a.lent_since || '9999').localeCompare(b.lent_since || '9999')),
+  );
+  // Back on the collection when the last loan comes back on another device, or in a friend's library.
+  $effect(() => {
+    if (shelf !== 'lent') justReturned = false;
+    else if ((readonly || !lent.length) && !justReturned) shelf = 'owned';
+  });
+  let justReturned = $state(false);
+  async function returned(b: Book) {
+    justReturned = lent.length === 1;
+    await library.update(b.id, { lent_to: '', lent_since: '' });
+  }
   const shelfBooks = $derived(shelf === 'wishlist' ? wished : owned);
   const locations = $derived(uniqueSorted(shelfBooks.map((b) => b.location)));
   const categories = $derived(uniqueSorted(shelfBooks.map((b) => b.category)));
@@ -140,7 +157,7 @@
 <div class="page" class:with-bar={selecting}>
   <div class="head">
     <h1>{heading}</h1>
-    {#if !readonly && books.length}
+    {#if !readonly && books.length && shelf !== 'lent'}
       <button class="small selbtn" onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? t.done : t.select}</button>
     {/if}
   </div>
@@ -152,9 +169,33 @@
     <button aria-pressed={shelf === 'wishlist'} class:active={shelf === 'wishlist'} onclick={() => ((shelf = 'wishlist'), (selected = {}))}>
       {t.wishlist} <span class="count">{wished.length}</span>
     </button>
+    {#if lent.length || shelf === 'lent'}
+      <button aria-pressed={shelf === 'lent'} class:active={shelf === 'lent'} onclick={() => ((shelf = 'lent'), (selected = {}), stopSelecting())}>
+        {t.lentOut} <span class="count">{lent.length}</span>
+      </button>
+    {/if}
   </div>
 
-  {#if shelfBooks.length === 0}
+  {#if shelf === 'lent'}
+    {#if lent.length}
+      <ul class="list lentlist">
+        {#each lent as b (b.id)}
+          <li class="lentrow">
+            <a href={bookHref(b)} class="list-row lrow">
+              <Cover book={b} size="sm" />
+              <span class="grow">
+                <span class="ltitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
+                <span class="sub">{[b.lent_to, b.lent_since && formatDay(b.lent_since)].filter(Boolean).join(' · ')}</span>
+              </span>
+            </a>
+            <button class="small back" aria-label={`${t.markReturned}: ${displayTitle(b, t.untitled)}`} onclick={() => returned(b)}>{t.markReturned}</button>
+          </li>
+        {/each}
+      </ul>
+    {:else}
+      <div class="empty card"><p class="muted">{t.nothingLent}</p></div>
+    {/if}
+  {:else if shelfBooks.length === 0}
     <div class="empty card">
       {#if shelf === 'wishlist'}
         <p class="muted">{readonly ? t.friendEmptyWishlist : t.emptyWishlist}</p>
@@ -321,13 +362,25 @@
 </div>
 
 {#if selecting}
-  <BulkBar ids={selectedIds} {shelf} ondone={stopSelecting} />
+  <BulkBar ids={selectedIds} shelf={shelf === 'wishlist' ? 'wishlist' : 'owned'} ondone={stopSelecting} />
 {/if}
 
 <style>
   /* Same gap as between sections elsewhere in the app. */
   .more {
     margin-top: var(--s5);
+  }
+  .lentrow {
+    display: flex;
+    align-items: center;
+  }
+  .lentrow > a {
+    flex: 1;
+    min-width: 0;
+  }
+  .lentrow .back {
+    flex-shrink: 0;
+    margin-right: var(--s4);
   }
   .head {
     display: flex;

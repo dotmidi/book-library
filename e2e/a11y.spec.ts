@@ -149,6 +149,16 @@ test.describe('with a library', () => {
     await expectNoViolations(page);
   });
 
+  test('library: lent out shelf', async ({ page }) => {
+    await open(page, '#/');
+    await page.getByRole('button', { name: /^Lent out/ }).click();
+    await expect(page.getByRole('button', { name: 'Returned: Dune' })).toBeVisible();
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Returned: Dune' }).click();
+    await expect(page.getByText('Everything is back home.')).toBeVisible();
+    await expectNoViolations(page);
+  });
+
   test('tap-twice delete, armed', async ({ page }) => {
     await open(page, '#/book/lent');
     await page.getByRole('button', { name: 'Delete' }).click();

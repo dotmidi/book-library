@@ -8,6 +8,10 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.12.6 — 2026-12-12
+- See everything you lent out in the Library, with who has it and since when
+- Mark lent items as returned right from that list
+
 ## 1.12.5 — 2026-12-11
 - Change the reading status and notes right on the book page, without Edit
 - Pick the read date from the Read button
