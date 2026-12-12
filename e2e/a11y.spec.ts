@@ -167,10 +167,10 @@ test.describe('with a library', () => {
   test('shop menu open', async ({ page }) => {
     await open(page, '#/book/novel');
     await page.getByRole('button', { name: 'Shop' }).click();
-    await expect(page.getByRole('link', { name: 'Amazon.com' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Amazon.nl' })).toBeVisible();
     await expectNoViolations(page);
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('link', { name: 'Amazon.com' })).toBeHidden();
+    await expect(page.getByRole('link', { name: 'Amazon.nl' })).toBeHidden();
   });
 
   test('title search with the kind switch', async ({ page }) => {

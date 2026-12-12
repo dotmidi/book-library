@@ -2,8 +2,10 @@
  * "Find in shop" links (issue #3): shops picked by where the book was published, no prices, no API calls.
  * The ISBN's registration group says the country; without an ISBN, the book's language does.
  * Without an ISBN the shops are searched by title and author (or a CD's barcode).
+ * Amazon.nl always comes first: the people using the app live in the Netherlands.
  */
 import { isbnRegion } from './isbnRegion';
+import { isMusic } from './categories';
 
 export interface ShopLink {
   name: string;
@@ -31,13 +33,18 @@ const amazon = (domain: string, name: string) => (s: string) => ({ name, url: `h
 const bol = (s: string) => ({ name: 'bol.com', url: `https://www.bol.com/nl/nl/s/?searchtext=${q(s)}` });
 const kitapyurdu = (s: string) => ({ name: 'Kitapyurdu', url: `https://www.kitapyurdu.com/index.php?route=product/search&filter_name=${q(s)}` });
 const dr = (s: string) => ({ name: 'D&R', url: `https://www.dr.com.tr/search?q=${q(s)}` });
+const donner = (s: string) => ({ name: 'Donner', url: `https://www.donner.nl/zoeken/?keywords=${q(s)}` });
+const discogs = (s: string) => ({ name: 'Discogs', url: `https://www.discogs.com/search/?q=${q(s)}&type=all` });
+const amazonNl = amazon('amazon.nl', 'Amazon.nl');
 
 const SHOPS: Record<Region, ((s: string) => ShopLink)[]> = {
-  nl: [bol, amazon('amazon.nl', 'Amazon.nl')],
-  tr: [kitapyurdu, dr, amazon('amazon.com.tr', 'Amazon.com.tr')],
-  jp: [amazon('amazon.co.jp', 'Amazon.co.jp')],
-  other: [amazon('amazon.com', 'Amazon.com'), bol],
+  nl: [amazonNl, bol, donner],
+  tr: [amazonNl, kitapyurdu, dr, amazon('amazon.com.tr', 'Amazon.com.tr')],
+  jp: [amazonNl, amazon('amazon.co.jp', 'Amazon.co.jp')],
+  other: [amazonNl, bol, donner],
 };
+/** CDs and records, wherever they're from. */
+const MUSIC_SHOPS = [amazonNl, bol, discogs];
 
 export interface Shoppable {
   isbn13?: string;
@@ -45,6 +52,7 @@ export interface Shoppable {
   authors?: string[];
   barcode?: string;
   language?: string;
+  category?: string;
 }
 
 /**
@@ -56,8 +64,9 @@ export function shopLinks(item: Shoppable, regionFrom: Shoppable = item): ShopLi
   const search = isbn || item.barcode || [item.title, item.authors?.[0]].filter(Boolean).join(' ').trim();
   if (!search) return [];
   const region = regionOf(isbn || regionFrom.isbn13 || '', item.language || regionFrom.language || '');
+  if (isMusic(item)) return MUSIC_SHOPS.map((shop) => shop(search));
   const links = SHOPS[region].map((shop) => shop(search));
-  // Kinokuniya opens the book itself from its ISBN (its search page isn't reliable).
-  if (region === 'jp' && isbn) links.unshift({ name: 'Kinokuniya', url: `https://www.kinokuniya.co.jp/f/dsg-01-${isbn}` });
+  // Kinokuniya opens the book itself from its ISBN (its search page isn't reliable); right after Amazon.nl.
+  if (region === 'jp' && isbn) links.splice(1, 0, { name: 'Kinokuniya', url: `https://www.kinokuniya.co.jp/f/dsg-01-${isbn}` });
   return links;
 }
