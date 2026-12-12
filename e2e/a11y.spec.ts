@@ -12,7 +12,7 @@ import { emptyBook, type Book } from '../src/lib/types';
 const book = (b: Partial<Book>): Book => ({ ...emptyBook(), date_added: '2026-11-20', copies: 1, ...b });
 
 const BOOKS: Book[] = [
-  book({ id: 'novel', title: 'The Hobbit', authors: ['J. R. R. Tolkien'], isbn13: '9780261103344', year: 1937, pages: 310, language: 'English', category: 'Novel', location: 'Netherlands', tags: ['favourite'], read_status: 'Read', date_read: '2026-10-01', notes: 'Read it twice.' }),
+  book({ id: 'novel', title: 'The Hobbit', authors: ['J. R. R. Tolkien'], isbn13: '9780261103344', year: 1937, pages: 310, language: 'English', category: 'Novel', location: 'Netherlands', tags: ['favourite'], read_status: 'Read', date_read: '2026-10-01', notes: 'Read it twice.', summary: 'Bilbo Baggins is a hobbit who enjoys a comfortable life, rarely travelling further than his pantry or cellar.\n\nBut his contentment is disturbed when the wizard Gandalf and a company of dwarves arrive on his doorstep one day to whisk him away on an adventure.' }),
   book({ id: 'manga', title: 'Horimiya, Vol. 5', authors: ['HERO'], isbn13: '9780316342070', language: 'English', category: 'Manga', read_status: 'Currently reading', date_added: '2026-12-01' }),
   book({ id: 'lent', title: 'Dune', authors: ['Frank Herbert'], isbn13: '9780441013593', language: 'English', category: 'Book', lent_to: 'Sam', lent_since: '2026-11-25' }),
   book({ id: 'cd', title: 'Overture', authors: ['Midnight Grand Orchestra'], barcode: '4988031825242', language: 'Japanese', category: 'CD' }),
@@ -111,6 +111,17 @@ test.describe('with a library', () => {
       await expectNoViolations(page);
     });
   }
+
+  test('book page: summary box opens the whole text in a pop-up', async ({ page }) => {
+    await open(page, '#/book/novel');
+    await page.getByRole('button', { name: /Bilbo Baggins/ }).click();
+    const box = page.getByRole('dialog', { name: 'Summary' });
+    await expect(box).toBeVisible();
+    await expect(box).toContainText('whisk him away');
+    await expectNoViolations(page);
+    await box.getByRole('button', { name: 'Close' }).click();
+    await expect(box).toBeHidden();
+  });
 
   test('after an update: the message offers What\'s new', async ({ page }) => {
     await page.evaluate(() => localStorage.setItem('shelfkeeper-seen-version', '0.9.0'));

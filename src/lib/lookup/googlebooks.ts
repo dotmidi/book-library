@@ -2,6 +2,7 @@ import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
 import { extractYear, type MetadataProvider } from './provider';
 import { limits } from './limits';
+import { cleanSummary } from './summary';
 
 interface GBVolumeInfo {
   title?: string;
@@ -11,6 +12,7 @@ interface GBVolumeInfo {
   publishedDate?: string;
   pageCount?: number;
   language?: string;
+  description?: string;
   imageLinks?: { thumbnail?: string; smallThumbnail?: string };
   industryIdentifiers?: { type: string; identifier: string }[];
 }
@@ -36,6 +38,7 @@ export function mapGoogleBooks(isbn13: string, items: { volumeInfo?: GBVolumeInf
     pages: v.pageCount || null,
     language: v.language ? languageName(v.language) : '',
     cover_url: thumb,
+    summary: v.description ? cleanSummary(v.description) : '',
   };
 }
 

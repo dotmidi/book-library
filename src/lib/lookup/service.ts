@@ -118,6 +118,7 @@ export function metadataToBook(meta: BookMetadata | null, isbn13: string, isbn10
     b.language = meta.language ?? '';
     b.cover_url = meta.cover_url ?? '';
     b.category = meta.category ?? '';
+    b.summary = meta.summary ?? '';
   }
   // No source gave a language (or none knew the book): guess it from the ISBN's
   // country group, e.g. 978-90… → Dutch, 978-605… → Turkish, 978-4… → Japanese.
@@ -142,6 +143,7 @@ export function fillBlanks(book: Book, meta: BookMetadata): Book {
   if (!out.isbn13 && meta.isbn13) out.isbn13 = meta.isbn13;
   if (!out.isbn10 && meta.isbn10) out.isbn10 = meta.isbn10;
   if (!out.category && meta.category) out.category = meta.category;
+  if (!out.summary && meta.summary) out.summary = meta.summary;
   out.needs_details = !out.title;
   return out;
 }

@@ -1,7 +1,7 @@
 import type { BookField } from '../types';
 import { READ_STATUSES } from '../readStatus';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 export const SPREADSHEET_TITLE = 'Shelfkeeper';
 export const BOOKS_TAB = 'Books';
 export const META_TAB = '_meta';
@@ -55,6 +55,7 @@ export const FIELDS: FieldDef[] = [
   // Never named or aliased "status"/"durum": early sheets still have an old tagged status column (see readStatus.ts).
   { key: 'read_status', kind: 'choice', choices: READ_STATUSES, aliases: ['read status', 'reading status', 'leesstatus', 'okuma durumu'], width: 130, since: 4 },
   { key: 'date_read', kind: 'date', aliases: ['date read', 'read date', 'read on', 'date finished', 'gelezen op', 'datum gelezen', 'okunma tarihi'], width: 100, since: 4 },
+  { key: 'summary', kind: 'text', aliases: ['description', 'synopsis', 'blurb', 'about', 'samenvatting', 'beschrijving', 'omschrijving', 'ozet', 'konusu', 'aciklama'], width: 240, since: 5 },
   { key: 'notes', kind: 'text', aliases: ['note', 'notities', 'opmerkingen', 'notlar', 'not', 'comments'], width: 200 },
   { key: 'copies', kind: 'int', aliases: ['copy', 'aantal', 'exemplaren', 'adet', 'quantity', 'qty'], width: 60 },
   { key: 'lent_to', kind: 'text', aliases: ['lent', 'uitgeleend aan', 'borrower', 'odunc'], width: 110 },

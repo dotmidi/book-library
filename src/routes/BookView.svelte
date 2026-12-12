@@ -9,6 +9,8 @@
   import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
   import { lookupBook, fillBlanks } from '../lib/lookup/service';
+  import { findSummary, isForeign, translateLink } from '../lib/lookup/summary';
+  import { isMusic } from '../lib/categories';
   import { t } from '../lib/strings';
   import { go } from '../lib/router.svelte';
   import { toast } from '../lib/toast.svelte';
@@ -35,6 +37,32 @@
 
   // Reading status and notes change right here, without the Edit page.
   const STATUS_ORDER: ReadStatus[] = ['Not read', 'Currently reading', 'Read', 'Did not finish'];
+  let summaryBox = $state<HTMLDialogElement>();
+
+  /** True while a summary is being looked up (shown after a moment, so a quick "none" doesn't flash). */
+  let findingSummary = $state(false);
+
+  // No summary yet: look one up and save it in the sheet (your own books only).
+  $effect(() => {
+    if (!book || readonly || book.summary || !book.isbn13 || isMusic(book)) return;
+    const id = book.id;
+    let cancelled = false;
+    const timer = setTimeout(() => (findingSummary = true), 300);
+    findSummary(book.isbn13)
+      .then((s) => {
+        if (!cancelled && s && !library.get(id)?.summary) library.update(id, { summary: s });
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (!cancelled) findingSummary = false;
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      findingSummary = false;
+    };
+  });
+
   const hasStatus = $derived(!!book && !readonly && !book.wishlist && readable(book));
 
   function setStatus(status: ReadStatus) {
@@ -169,6 +197,38 @@
     </div>
 
     <div class="groups">
+      {#if book.summary}
+        <!-- A few lines in a box; tap it to read the whole summary in a pop-up. -->
+        <section aria-labelledby="bv-summary">
+          <h2 class="group-title" id="bv-summary">{t.fieldLabels.summary}</h2>
+          <button class="sumcard" aria-haspopup="dialog" onclick={() => summaryBox?.showModal()}>
+            <span class="sumtext">{book.summary}</span>
+            <span class="summore" aria-hidden="true">{t.showMore}</span>
+          </button>
+        </section>
+        <dialog
+          class="sumdialog"
+          bind:this={summaryBox}
+          aria-labelledby="bv-summary-title"
+          onclick={(e) => e.target === summaryBox && summaryBox.close()}
+        >
+          <div class="sumhead">
+            <h2 id="bv-summary-title">{t.fieldLabels.summary}</h2>
+            <button class="sumclose" aria-label={t.close} onclick={() => summaryBox?.close()}>✕</button>
+          </div>
+          <p class="sumfull">{book.summary}</p>
+          {#if isForeign(book.summary, book.language)}
+            <div class="sumfoot">
+              <a class="button" href={translateLink(book.summary)} target="_blank" rel="noopener noreferrer">{t.translate}</a>
+            </div>
+          {/if}
+        </dialog>
+      {:else if findingSummary}
+        <section aria-labelledby="bv-summary">
+          <h2 class="group-title" id="bv-summary">{t.fieldLabels.summary}</h2>
+          <p class="sumcard muted" role="status"><Dots text={t.gettingSummary} /></p>
+        </section>
+      {/if}
       {#if hasStatus}
         <section aria-labelledby="bv-status">
           <h2 class="group-title" id="bv-status">{t.fieldLabels.read_status}</h2>
@@ -311,6 +371,88 @@
     margin-bottom: var(--s3);
     text-decoration: none;
     font-weight: 600;
+  }
+  /* Summary: a box like Details showing the first lines; the whole text opens in a pop-up. */
+  .sumcard {
+    display: block;
+    width: 100%;
+    min-height: 0;
+    padding: var(--s3) var(--s4);
+    text-align: left;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text);
+    font-weight: 400;
+    line-height: 1.5;
+  }
+  .sumtext {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .summore {
+    display: block;
+    margin-top: var(--s1);
+    color: var(--primary);
+    font-weight: 600;
+    font-size: 0.92rem;
+  }
+  .sumdialog {
+    width: min(560px, calc(100vw - 2 * var(--s4)));
+    max-height: min(80vh, 640px);
+    padding: 0;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .sumdialog[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  .sumdialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  .sumhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--s2);
+    padding: var(--s2) var(--s2) var(--s2) var(--s4);
+    border-bottom: 1px solid var(--border);
+  }
+  .sumhead h2 {
+    margin: 0;
+    font-size: 1rem;
+  }
+  .sumclose {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 1.1rem;
+  }
+  .sumfoot {
+    display: flex;
+    justify-content: flex-end;
+    padding: var(--s3) var(--s4);
+    border-top: 1px solid var(--border);
+  }
+  p.sumcard {
+    margin: 0;
+  }
+  .sumfull {
+    margin: 0;
+    padding: var(--s4);
+    overflow-y: auto;
+    white-space: pre-line;
+    line-height: 1.55;
   }
   .hero {
     display: flex;

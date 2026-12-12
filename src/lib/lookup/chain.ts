@@ -11,7 +11,7 @@ export interface LookupOutcome {
 }
 
 /** Fields worth asking the next provider about if the first one left them blank. */
-const FILLABLE: (keyof BookMetadata)[] = ['title', 'subtitle', 'authors', 'publisher', 'year', 'pages', 'language', 'cover_url', 'isbn10'];
+const FILLABLE: (keyof BookMetadata)[] = ['title', 'subtitle', 'authors', 'publisher', 'year', 'pages', 'language', 'cover_url', 'isbn10', 'summary'];
 const IMPORTANT: (keyof BookMetadata)[] = ['authors', 'language', 'cover_url', 'pages', 'year', 'publisher'];
 
 function isBlank(v: unknown): boolean {

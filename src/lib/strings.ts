@@ -71,6 +71,9 @@ export const t = {
   gridView: 'Covers',
   listView: 'List',
   showMore: 'Show more',
+  close: 'Close',
+  gettingSummary: 'Getting summary…',
+  translate: 'Translate',
   refresh: 'Refresh',
   needsDetailsBadge: 'Needs details',
   untitled: 'Untitled',
@@ -164,6 +167,7 @@ export const t = {
     barcode: 'Barcode',
     read_status: 'Reading status',
     date_read: 'Date read',
+    summary: 'Summary',
   } as Record<string, string>,
   readStatusNames: {
     '': 'Not set',

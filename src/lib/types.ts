@@ -22,6 +22,8 @@ export interface Book {
   /** Novel, Manga, Comic, Artbook, Non-fiction, CD, Vinyl, Other, or anything typed. */
   category: string;
   notes: string;
+  /** What the book is about, from Google Books / Open Library or typed; shown under the title. */
+  summary: string;
   copies: number;
   lent_to: string;
   /** yyyy-mm-dd or '' */
@@ -55,6 +57,8 @@ export interface BookMetadata {
   /** Category the source knows, e.g. "CD" for a music release. */
   category?: string;
   barcode?: string;
+  /** What the book is about (plain text). */
+  summary?: string;
 }
 
 export function emptyBook(): Book {
@@ -76,6 +80,7 @@ export function emptyBook(): Book {
     tags: [],
     category: '',
     notes: '',
+    summary: '',
     copies: 1,
     lent_to: '',
     lent_since: '',

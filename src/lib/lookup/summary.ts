@@ -1,0 +1,115 @@
+/**
+ * A short description of a book ("what it's about") by ISBN: Google Books first,
+ * then Open Library. Found summaries are saved in the sheet by the caller; here we only
+ * remember on this device that a book had none, so it isn't asked again every visit.
+ */
+import { config } from '../config';
+import { getLookup, putLookup } from '../store/db';
+import { limits } from './limits';
+
+const DAY = 24 * 3600 * 1000;
+const inFlight = new Map<string, Promise<string>>();
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** Descriptions come as light HTML or Markdown-ish text: keep paragraphs and line breaks, drop the rest. */
+export function cleanSummary(raw: string): string {
+  return (
+    raw
+      // Open Library: everything after a "----------" line is a list of related editions.
+      .split(/\n-{5,}/)[0]
+      .replace(/<\s*br\s*\/?>/gi, '\n')
+      .replace(/<\/\s*(p|div|li)\s*>/gi, '\n\n')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (m, e: string) => {
+        if (e[0] === '#') {
+          const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+          return Number.isFinite(n) ? String.fromCodePoint(n) : m;
+        }
+        return ENTITIES[e.toLowerCase()] ?? m;
+      })
+      // Open Library's "([source][1])" links and their "[1]: https://…" lines.
+      .replace(/\s*\(\[[^\]]*\]\[\d+\]\)/g, '')
+      .replace(/^\s*\[\d+\]:\s*\S+\s*$/gm, '')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
+  );
+}
+
+interface GBItem {
+  selfLink?: string;
+  volumeInfo?: { description?: string; industryIdentifiers?: { identifier: string }[] };
+}
+
+async function fromGoogle(isbn13: string): Promise<string> {
+  const key = config.booksApiKey ? `&key=${config.booksApiKey}` : '';
+  const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}&maxResults=5${key}`);
+  if (!res.ok) return '';
+  const items = ((await res.json()) as { items?: GBItem[] }).items ?? [];
+  const mine = items.filter((i) => i.volumeInfo?.industryIdentifiers?.some((x) => x.identifier.replace(/-/g, '') === isbn13));
+  const pool = mine.length ? mine : items.slice(0, 1);
+  const found = pool.map((i) => i.volumeInfo?.description).find(Boolean);
+  if (found) return found;
+  // Search results sometimes leave the description out; the volume itself may have it.
+  const self = pool[0]?.selfLink;
+  if (!self) return '';
+  const v = await limits.googleBooks.fetch(`${self}${key ? `?key=${config.booksApiKey}` : ''}`);
+  return v.ok ? (((await v.json()) as GBItem).volumeInfo?.description ?? '') : '';
+}
+
+type OLText = string | { value?: string } | undefined;
+const olText = (d: OLText) => (typeof d === 'string' ? d : (d?.value ?? ''));
+
+async function fromOpenLibrary(isbn13: string): Promise<string> {
+  const res = await limits.openLibrary.fetch(`https://openlibrary.org/isbn/${isbn13}.json`);
+  if (!res.ok) return '';
+  const edition = (await res.json()) as { description?: OLText; works?: { key: string }[] };
+  if (olText(edition.description)) return olText(edition.description);
+  const work = edition.works?.[0]?.key;
+  if (!work) return '';
+  const w = await limits.openLibrary.fetch(`https://openlibrary.org${work}.json`);
+  return w.ok ? olText(((await w.json()) as { description?: OLText }).description) : '';
+}
+
+/** The summary for this ISBN, or '' if no source has one (then asked again after a week). */
+export function findSummary(isbn13: string): Promise<string> {
+  if (!isbn13) return Promise.resolve('');
+  const key = `summary1:${isbn13}`;
+  let p = inFlight.get(key);
+  if (!p) {
+    p = (async () => {
+      const cached = (await getLookup(key)) as unknown as { at?: number } | undefined;
+      if (cached?.at && Date.now() - cached.at < 7 * DAY) return '';
+      let text = '';
+      try {
+        text = cleanSummary(await fromGoogle(isbn13));
+        if (!text) text = cleanSummary(await fromOpenLibrary(isbn13));
+      } catch {
+        return ''; // offline or a source is down: try again another time
+      }
+      if (!text) await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now() } as never);
+      return text;
+    })();
+    inFlight.set(key, p);
+  }
+  return p;
+}
+
+/** A summary worth offering a translation for: in another script, or the book isn't in English. */
+export function isForeign(summary: string, language: string): boolean {
+  if (!summary) return false;
+  if (/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(summary)) return true;
+  return !!language && language !== 'English';
+}
+
+/**
+ * Google Translate (app or site) with the summary filled in, into English.
+ * Very long text is cut so the link stays short enough for phones to open.
+ */
+export function translateLink(text: string, max = 6000): string {
+  let s = text;
+  while (encodeURIComponent(s).length > max) s = s.slice(0, Math.floor(s.length * 0.9));
+  return `https://translate.google.com/?sl=auto&tl=en&op=translate&text=${encodeURIComponent(s)}`;
+}

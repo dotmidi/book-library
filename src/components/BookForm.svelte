@@ -88,6 +88,7 @@
       barcode: f.barcode.replace(/\D/g, ''),
       tags: f.tagsText.split(/\s*,\s*/).map((s) => s.trim()).filter(Boolean),
       notes: f.notes.trim(),
+      summary: f.summary.trim(),
       copies: Math.max(1, toInt(String(f.copies)) ?? 1),
       lent_to: f.lent_to.trim(),
       // Keep the original lending date; start one when a name is newly filled in.
@@ -204,6 +205,10 @@
     <div class="field">
       <label for="notes-{uid}">{t.fieldLabels.notes}</label>
       <textarea id="notes-{uid}" bind:value={f.notes}></textarea>
+    </div>
+    <div class="field">
+      <label for="summary-{uid}">{t.fieldLabels.summary}</label>
+      <textarea id="summary-{uid}" rows="6" bind:value={f.summary}></textarea>
     </div>
     <div class="field">
       <label for="cover-{uid}">{t.fieldLabels.cover_url}</label>
