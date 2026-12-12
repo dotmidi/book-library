@@ -18,6 +18,11 @@ describe('cleanSummary', () => {
     expect(cleanSummary(ol)).toBe('A boy meets a vampire.');
   });
 
+  it('handles the other ways Open Library notes its sources', () => {
+    expect(cleanSummary('Dobby warns Harry.\r\n\r\nThe attacks begin.\r\n\r\n[Source][1]')).toBe('Dobby warns Harry.\n\nThe attacks begin.');
+    expect(cleanSummary('One final battle.\r\n\r\n([source](https://example.com/book))\r\n\r\n---\r\n\r\nSee also:\r\n\r\n- [Part 2](https://openlibrary.org/works/x)')).toBe('One final battle.');
+  });
+
   it('keeps Japanese text as it is', () => {
     expect(cleanSummary('夜のメイド喫茶で何かが起こる!?')).toBe('夜のメイド喫茶で何かが起こる!?');
   });

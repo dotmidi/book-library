@@ -16,8 +16,9 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 export function cleanSummary(raw: string): string {
   return (
     raw
-      // Open Library: everything after a "----------" line is a list of related editions.
-      .split(/\n-{5,}/)[0]
+      .replace(/\r\n?/g, '\n')
+      // Open Library: everything after a "---" line is a list of related editions ("See also").
+      .split(/\n\s*-{3,}\s*(?:\n|$)/)[0]
       .replace(/<\s*br\s*\/?>/gi, '\n')
       .replace(/<\/\s*(p|div|li)\s*>/gi, '\n\n')
       .replace(/<[^>]+>/g, '')
@@ -28,8 +29,9 @@ export function cleanSummary(raw: string): string {
         }
         return ENTITIES[e.toLowerCase()] ?? m;
       })
-      // Open Library's "([source][1])" links and their "[1]: https://…" lines.
-      .replace(/\s*\(\[[^\]]*\]\[\d+\]\)/g, '')
+      // Open Library's source notes: "([source][1])", "[Source][1]", "([source](https://…))", and "[1]: https://…" lines.
+      .replace(/\s*\(?\[[^\]]*\]\[\d+\]\)?/g, '')
+      .replace(/\s*\(\[[^\]]*\]\([^)]*\)\)/g, '')
       .replace(/^\s*\[\d+\]:\s*\S+\s*$/gm, '')
       .replace(/[ \t]+/g, ' ')
       .replace(/ *\n */g, '\n')
@@ -85,7 +87,11 @@ export function findSummary(isbn13: string): Promise<string> {
       let text = '';
       try {
         text = cleanSummary(await fromGoogle(isbn13));
-        if (!text) text = cleanSummary(await fromOpenLibrary(isbn13));
+        // Nothing, or only a line (sometimes another product's, like "Widescreen edition - DVD"): ask Open Library too.
+        if (text.length < 80) {
+          const ol = cleanSummary(await fromOpenLibrary(isbn13));
+          if (ol.length > text.length) text = ol;
+        }
       } catch {
         return ''; // offline or a source is down: try again another time
       }
