@@ -6,7 +6,8 @@
   import BulkBar from './BulkBar.svelte';
   import { t } from '../lib/strings';
   import { displayTitle, matchesQuery, sortKeyAuthor, titleSortKey, uniqueSorted } from '../lib/search';
-  import type { Book } from '../lib/types';
+  import { todayIso, type Book } from '../lib/types';
+  import { borrowedNow, inCollection, onWishlist } from '../lib/borrow';
   import { locationFlag } from '../lib/countries';
   import { countKinds } from '../lib/categories';
   import { BADGE_STATUSES, READ_STATUSES, formatDay, readable, shownStatus } from '../lib/readStatus';
@@ -30,7 +31,7 @@
 
   type Sort = 'recent' | 'title' | 'author' | 'year';
   type View = 'grid' | 'list';
-  type Shelf = 'owned' | 'wishlist' | 'lent';
+  type Shelf = 'owned' | 'wishlist' | 'lent' | 'borrowed';
 
   function load<T extends string>(key: string, fallback: T, local = false): T {
     try {
@@ -71,20 +72,34 @@
     persist('view', view, true);
   });
 
-  const owned = $derived(books.filter((b) => !b.wishlist));
-  const wished = $derived(books.filter((b) => b.wishlist));
+  // Borrowed books you gave back are reading history (or back on the wishlist); friends never see borrowed books.
+  const current = $derived(readonly ? books.filter((b) => !b.borrowed_from) : books);
+  const owned = $derived(current.filter(inCollection));
+  const wished = $derived(current.filter(onWishlist));
+  const byDate = (key: 'borrowed_since' | 'returned_on') => (a: Book, b: Book) => (a[key] || '9999').localeCompare(b[key] || '9999');
+  // Borrowed from someone (#13): still here, oldest first; then given back, latest first.
+  const borrowed = $derived(readonly ? [] : owned.filter(borrowedNow).sort(byDate('borrowed_since')));
+  const givenBack = $derived(readonly ? [] : books.filter((b) => b.returned_on).sort(byDate('returned_on')).reverse());
   // What you've lent out, longest away first (your own library only: friends never see it).
   const lent = $derived(
     readonly
       ? []
-      : owned.filter((b) => b.lent_to).sort((a, b) => (a.lent_since || '9999').localeCompare(b.lent_since || '9999')),
+      : owned.filter((b) => b.lent_to && !b.borrowed_from).sort((a, b) => (a.lent_since || '9999').localeCompare(b.lent_since || '9999')),
   );
   // Back on the collection when the last loan comes back on another device, or in a friend's library.
   $effect(() => {
     if (shelf !== 'lent') justReturned = false;
     else if ((readonly || !lent.length) && !justReturned) shelf = 'owned';
+    // Like Lent out: the tab is there while something is borrowed (and right after the last one goes back).
+    if (shelf !== 'borrowed') justGaveBack = false;
+    else if (!borrowed.length && !justGaveBack) shelf = 'owned';
   });
   let justReturned = $state(false);
+  let justGaveBack = $state(false);
+  async function gaveBack(b: Book) {
+    justGaveBack = borrowed.length === 1;
+    await library.update(b.id, { returned_on: todayIso(), lent_to: '', lent_since: '' });
+  }
   async function returned(b: Book) {
     justReturned = lent.length === 1;
     await library.update(b.id, { lent_to: '', lent_since: '' });
@@ -197,7 +212,7 @@
 <div class="page" class:with-bar={selecting}>
   <div class="head">
     <h1>{heading}</h1>
-    {#if !readonly && books.length && shelf !== 'lent'}
+    {#if !readonly && books.length && shelf !== 'lent' && shelf !== 'borrowed'}
       <button class="small selbtn" onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? t.done : t.select}</button>
     {/if}
   </div>
@@ -214,9 +229,45 @@
         {t.lentOut} <span class="count">{lent.length}</span>
       </button>
     {/if}
+    {#if borrowed.length || shelf === 'borrowed'}
+      <button aria-pressed={shelf === 'borrowed'} class:active={shelf === 'borrowed'} onclick={() => ((shelf = 'borrowed'), (selected = {}), stopSelecting())}>
+        {t.borrowed} <span class="count">{borrowed.length}</span>
+      </button>
+    {/if}
   </div>
 
-  {#if shelf === 'lent'}
+  {#snippet personRow(b: Book, sub: string, action?: () => void)}
+    <li class="lentrow">
+      <a href={bookHref(b)} class="list-row lrow">
+        <Cover book={b} size="sm" />
+        <span class="grow">
+          <span class="ltitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
+          <span class="sub">{sub}</span>
+        </span>
+      </a>
+      {#if action}<button class="small back" aria-label={`${t.gaveBack}: ${displayTitle(b, t.untitled)}`} onclick={action}>{t.gaveBack}</button>{/if}
+    </li>
+  {/snippet}
+
+  {#if shelf === 'borrowed'}
+    {#if borrowed.length}
+      <ul class="list lentlist">
+        {#each borrowed as b (b.id)}
+          {@render personRow(b, [b.borrowed_from, b.borrowed_since && formatDay(b.borrowed_since)].filter(Boolean).join(' · '), () => gaveBack(b))}
+        {/each}
+      </ul>
+    {:else}
+      <div class="empty card"><p class="muted">{t.nothingBorrowed}</p></div>
+    {/if}
+    {#if givenBack.length}
+      <h2 class="group-title backtitle">{t.givenBackTitle}</h2>
+      <ul class="list lentlist">
+        {#each givenBack as b (b.id)}
+          {@render personRow(b, [b.borrowed_from, formatDay(b.returned_on)].filter(Boolean).join(' · '))}
+        {/each}
+      </ul>
+    {/if}
+  {:else if shelf === 'lent'}
     {#if lent.length}
       <ul class="list lentlist">
         {#each lent as b (b.id)}
@@ -334,6 +385,7 @@
       {#if b.category}<span class="chip">{b.category}</span>{/if}
       {#if BADGE_STATUSES.includes(shownStatus(b))}<span class="chip">{t.readStatusNames[b.read_status]}</span>{/if}
       {#if b.lent_to}<span class="chip lent">{long ? t.lentTo(b.lent_to, '') : t.lentOut}</span>{/if}
+      {#if !readonly && borrowedNow(b)}<span class="chip lent">{long ? t.borrowedFromName(b.borrowed_from) : t.borrowed}</span>{/if}
       {#if b.needs_details || !b.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
       {#if b.copies > 1}<span class="chip">×{b.copies}</span>{/if}
     {/snippet}
@@ -401,6 +453,13 @@
 <style>
   /* Same gap as between sections elsewhere in the app. */
   .more {
+    margin-top: var(--s5);
+  }
+  /* Same gap under the shelf buttons as the search bar has on the other shelves. */
+  .lentlist {
+    margin-top: var(--s3);
+  }
+  .backtitle {
     margin-top: var(--s5);
   }
   .lentrow {

@@ -37,7 +37,7 @@ export function withReadRules<T extends Pick<Book, 'read_status' | 'date_read'>>
   return b.read_status === 'Read' || !b.date_read ? b : { ...b, date_read: '' };
 }
 
-type StatusFields = Pick<Book, 'read_status' | 'wishlist' | 'category' | 'barcode' | 'isbn13'>;
+type StatusFields = Pick<Book, 'read_status' | 'wishlist' | 'category' | 'barcode' | 'isbn13'> & { borrowed_from?: string };
 
 /** Things you read (books, manga, magazines…); CDs, records, DVDs and cassettes have no reading status. */
 export function readable(b: Pick<Book, 'category' | 'barcode' | 'isbn13'>): boolean {
@@ -45,9 +45,9 @@ export function readable(b: Pick<Book, 'category' | 'barcode' | 'isbn13'>): bool
   return kind === 'book' || kind === 'magazine';
 }
 
-/** Status that applies to an item: wishlist items and music ignore it everywhere. */
+/** Status that applies to an item: wishlist items (unless borrowed) and music ignore it everywhere. */
 export function shownStatus(b: StatusFields): ReadStatus {
-  return b.wishlist || !readable(b) ? '' : b.read_status;
+  return (b.wishlist && !b.borrowed_from) || !readable(b) ? '' : b.read_status;
 }
 
 /** "2026-03-01" → "1 Mar 2026" in the reader's own date style. */

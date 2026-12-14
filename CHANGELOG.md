@@ -8,6 +8,11 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.14.0 — 2026-12-14
+- Borrowed books: from the wishlist, on the book page, or with Borrowed on when adding
+- Pick a friend or current borrower by name when lending or borrowing
+- Shorter button names
+
 ## 1.13.4 — 2026-12-12
 - Wishlist items use the paperback, not the e-book, so shops open the paperback
 

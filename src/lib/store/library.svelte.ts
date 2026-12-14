@@ -26,6 +26,7 @@ import { splitParallelTitle } from '../titles';
 import { defaultCategory } from '../categories';
 import { findCover } from '../lookup/covers';
 import { paperbackFor } from '../lookup/paperback';
+import { onWishlist } from '../borrow';
 import { isbn13to10 } from '../isbn';
 import { emptyBook, newId, todayIso, type Book } from '../types';
 import { withReadRules } from '../readStatus';
@@ -262,7 +263,7 @@ class Library {
   /** A wishlist entry with the same title (e.g. "Series, Vol. 4" added from the series shelf). */
   findWishlistByTitle(title: string): Book | undefined {
     if (!title.trim()) return undefined;
-    return this.books.find((b) => b.wishlist && b.title && sameVolumeTitle(b.title, title));
+    return this.books.find((b) => onWishlist(b) && b.title && sameVolumeTitle(b.title, title));
   }
 
   get(id: string): Book | undefined {
@@ -335,7 +336,7 @@ class Library {
     if (this.fillingPaperbacks) return;
     this.fillingPaperbacks = true;
     try {
-      for (const b of this.books.filter((x) => x.wishlist && x.isbn13)) {
+      for (const b of this.books.filter((x) => x.wishlist && !x.borrowed_from && x.isbn13)) {
         const print = await paperbackFor(b.isbn13, b.authors[0] ?? '');
         // Not when that paperback is already in the library (owned, or listed twice).
         if (!print || this.findByIsbn(print)) continue;

@@ -11,6 +11,7 @@
   import { toast } from '../lib/toast.svelte';
   import { t } from '../lib/strings';
   import { emptyBook, todayIso, type Book } from '../lib/types';
+  import { inCollection, notHere, onWishlist } from '../lib/borrow';
 
   let {
     book,
@@ -101,8 +102,9 @@
     const out: Tile[] = [];
     for (let n = 1; n <= shownCount; n++) {
       const list = group.volumes.get(n) ?? [];
-      const owned = list.find((b) => !b.wishlist);
-      const wished = list.find((b) => b.wishlist);
+      // A given-back volume shows like a wishlist one (its own page lets you borrow it again).
+      const owned = list.find(inCollection);
+      const wished = list.find(onWishlist) ?? list.find(notHere);
       const v = englishVolumes.get(n);
       const upcoming = !owned && v && /^\d{4}-\d{2}-\d{2}$/.test(v.published) && v.published > todayIso() ? v.published : '';
       out.push({ n, title: formatVolume(group.name, n), label: t.seriesVol(n), owned, wished, cover: owned?.cover_url || wished?.cover_url || v?.cover || '', isbn13: v?.isbn13 ?? '', upcoming });
@@ -117,8 +119,8 @@
       const mine = books.filter(
         (b) => (b.isbn13 && sb.isbns.includes(b.isbn13)) || seriesKey(b.title) === seriesKey(sb.title) || (b.id === book.id && sb.position === series.position),
       );
-      const owned = mine.find((b) => !b.wishlist);
-      const wished = mine.find((b) => b.wishlist);
+      const owned = mine.find(inCollection);
+      const wished = mine.find(onWishlist) ?? mine.find(notHere);
       return { n: sb.position, title: sb.title, label: t.seriesBook(sb.position), owned, wished, cover: owned?.cover_url || wished?.cover_url || sb.cover, isbn13: '', upcoming: '' };
     });
   }
@@ -175,7 +177,7 @@
             </a>
           {:else if tile.wished}
             <a href={bookHref(tile.wished)} class="vol">
-              <span class="coverwrap"><Cover book={tile.wished} /><span class="tag">{t.wishlist}</span></span>
+              <span class="coverwrap"><Cover book={tile.wished} /><span class="tag">{onWishlist(tile.wished) ? t.wishlist : t.returnedChip}</span></span>
               <span class="label">{tile.label}</span>
               {#if tile.upcoming}<span class="label">{t.seriesOut(tile.upcoming)}</span>{/if}
             </a>

@@ -6,6 +6,8 @@
   import SeriesShelf from '../components/SeriesShelf.svelte';
   import ConfirmButton from '../components/ConfirmButton.svelte';
   import ShopMenu from '../components/ShopMenu.svelte';
+  import NamePicker from '../components/NamePicker.svelte';
+  import { BOUGHT, borrowedNow, onWishlist } from '../lib/borrow';
   import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
   import { lookupBook, fillBlanks } from '../lib/lookup/service';
@@ -31,8 +33,9 @@
   }: { id?: string; friendBook?: Book; friendBooks?: Book[]; friendCode?: string; backHref?: string; backLabel?: string } = $props();
   const readonly = $derived(Boolean(friendBook));
   const book = $derived(friendBook ?? library.get(id));
-  let lending = $state(false);
-  let lendName = $state('');
+  /** The open name form: lending the book out, or noting who you borrowed it from. */
+  let nameForm = $state<'' | 'lend' | 'borrow'>('');
+  let personName = $state('');
   let looking = $state(false);
 
   // Reading status and notes change right here, without the Edit page.
@@ -63,7 +66,7 @@
     };
   });
 
-  const hasStatus = $derived(!!book && !readonly && !book.wishlist && readable(book));
+  const hasStatus = $derived(!!book && !readonly && (!book.wishlist || !!book.borrowed_from) && readable(book));
 
   function setStatus(status: ReadStatus) {
     if (!book || status === book.read_status) return;
@@ -107,12 +110,22 @@
     noteTimer = setTimeout(() => saveNote(), 1500);
   }
 
-  async function lend(e: Event) {
+  async function saveName(e: Event) {
     e.preventDefault();
-    if (!book || !lendName.trim()) return;
-    await library.update(book.id, { lent_to: lendName.trim(), lent_since: todayIso() });
-    lending = false;
-    lendName = '';
+    const name = personName.trim();
+    if (!book || !name) return;
+    if (nameForm === 'lend') await library.update(book.id, { lent_to: name, lent_since: todayIso() });
+    else await library.update(book.id, { borrowed_from: name, borrowed_since: todayIso(), returned_on: '' });
+    closeNameForm();
+  }
+
+  function closeNameForm() {
+    nameForm = '';
+    personName = '';
+  }
+
+  async function gaveBack() {
+    if (book) await library.update(book.id, { returned_on: todayIso(), lent_to: '', lent_since: '' });
   }
 
   async function returned() {
@@ -177,16 +190,17 @@
         {#if book.subtitle}<p class="subtitle">{book.subtitle}</p>{/if}
         {#if book.authors.length}<p class="muted byline">{book.authors.join(', ')}</p>{/if}
         <div class="row badges">
-          {#if book.wishlist}<span class="chip warn">{t.wishlist}</span>{/if}
+          {#if onWishlist(book)}<span class="chip warn">{t.wishlist}</span>{/if}
           {#if book.category}<span class="chip">{book.category}</span>{/if}
           {#if readonly && shownStatus(book)}<span class="chip">{t.readStatusNames[book.read_status]}{book.read_status === 'Read' && book.date_read ? ` · ${formatDay(book.date_read)}` : ''}</span>{/if}
           {#if book.lent_to}<span class="chip lent">{t.lentOut}</span>{/if}
+          {#if !readonly && book.borrowed_from}<span class="chip lent">{book.returned_on ? t.returnedChip : t.borrowed}</span>{/if}
           {#if book.needs_details || !book.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
         </div>
         {#if !readonly}
           <div class="row actions">
-            {#if book.wishlist}<button class="primary" onclick={() => library.update(book.id, { wishlist: false })}>{t.boughtIt}</button>{/if}
-            <a class="button" class:primary={!book.wishlist} href="#/book/{book.id}/edit">{t.edit}</a>
+            {#if onWishlist(book)}<button class="primary" onclick={() => library.update(book.id, BOUGHT)}>{t.boughtIt}</button>{/if}
+            <a class="button" class:primary={!onWishlist(book)} href="#/book/{book.id}/edit">{t.edit}</a>
             <ShopMenu links={shopLinks(book)} />
             {#if book.isbn13 && (book.needs_details || !book.title || !book.cover_url || !book.authors.length)}
               <button onclick={retry} disabled={looking} aria-busy={looking}>{#if looking}<Dots text={t.lookingUp} />{:else}{t.retryLookup}{/if}</button>
@@ -291,31 +305,50 @@
         </section>
       {/if}
 
-      {#if !readonly && !book.wishlist}
+      {#if !readonly}
         <section aria-labelledby="bv-lending">
           <h2 class="group-title" id="bv-lending">{t.lending}</h2>
           <ul class="list">
-            {#if book.lent_to}
+            {#if borrowedNow(book)}
+              <li class="list-row">
+                <span class="grow">
+                  {t.borrowedFromName(book.borrowed_from)}
+                  {#if book.borrowed_since}<span class="sub">{t.lentSinceDate(formatDay(book.borrowed_since))}</span>{/if}
+                </span>
+                <span class="end"><button class="small" onclick={gaveBack}>{t.gaveBack}</button></span>
+              </li>
+            {:else if book.lent_to}
               <li class="list-row">
                 <span class="grow">
                   {t.lentToName(book.lent_to || '?')}
-                  {#if book.lent_since}<span class="sub">{t.lentSinceDate(book.lent_since)}</span>{/if}
+                  {#if book.lent_since}<span class="sub">{t.lentSinceDate(formatDay(book.lent_since))}</span>{/if}
                 </span>
                 <span class="end"><button class="small" onclick={returned}>{t.markReturned}</button></span>
               </li>
-            {:else if lending}
+            {:else if nameForm}
               <li>
-                <form class="inrow" onsubmit={lend}>
-                  <label for="lend-name">{t.lendTo}</label>
+                <form class="inrow" onsubmit={saveName}>
+                  <label for="person-name">{nameForm === 'lend' ? t.lendTo : t.borrowFrom}</label>
                   <div class="row nowrap">
-                    <input id="lend-name" bind:value={lendName} autocomplete="off" />
-                    <button type="submit" class="primary" disabled={!lendName.trim()}>{t.lend}</button>
-                    <button type="button" class="ghost" onclick={() => (lending = false)}>{t.cancel}</button>
+                    <input id="person-name" bind:value={personName} autocomplete="off" />
+                    <button type="submit" class="primary" disabled={!personName.trim()}>{nameForm === 'lend' ? t.lend : t.save}</button>
+                    <button type="button" class="ghost" onclick={closeNameForm}>{t.cancel}</button>
                   </div>
+                  <NamePicker bind:value={personName} />
                 </form>
               </li>
             {:else}
-              <li><button class="list-row" onclick={() => (lending = true)}><span class="grow">{t.lendBook}</span></button></li>
+              {#if book.returned_on && book.borrowed_from}
+                <li class="list-row">
+                  <span class="grow">{t.gaveBackTo(book.borrowed_from)}<span class="sub">{t.onDate(formatDay(book.returned_on))}</span></span>
+                </li>
+              {/if}
+              <!-- Your own books can be lent; anything else (wishlist, given back) can be borrowed. -->
+              {#if book.wishlist || book.returned_on}
+                <li><button class="list-row" onclick={() => (nameForm = 'borrow')}><span class="grow">{t.borrowedIt}</span></button></li>
+              {:else}
+                <li><button class="list-row" onclick={() => (nameForm = 'lend')}><span class="grow">{t.lendBook}</span></button></li>
+              {/if}
             {/if}
           </ul>
         </section>

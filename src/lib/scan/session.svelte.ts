@@ -5,7 +5,8 @@
 import { parseCode } from '../barcode';
 import { lookupBarcode, lookupBook, metadataToBook } from '../lookup/service';
 import { library } from '../store/library.svelte';
-import { emptyBook, type Book } from '../types';
+import { emptyBook, todayIso, type Book } from '../types';
+import { BOUGHT, notHere, onWishlist } from '../borrow';
 import type { SeriesGroup } from '../series';
 import { formatVolume } from '../volume';
 import { guessLanguage } from '../isbnRegion';
@@ -55,6 +56,9 @@ class ScanSession {
   autoSave = $state(readFlag(AUTO_KEY));
   /** New items go to the wishlist instead of the library. */
   wishlistMode = $state(readFlag(WISH_KEY));
+  /** New items are borrowed (#13), from this person. Not remembered: it's for one visit. */
+  borrowedMode = $state(false);
+  borrowedFrom = $state('');
   /** Filled in by a title search ("Add by hand", a result without an ISBN) for the next new-book form. */
   prefill: Book | null = null;
   private nextKey = 1;
@@ -67,6 +71,17 @@ class ScanSession {
   setWishlistMode(on: boolean) {
     this.wishlistMode = on;
     writeFlag(WISH_KEY, on);
+    if (on) this.borrowedMode = false;
+  }
+
+  setBorrowedMode(on: boolean) {
+    this.borrowedMode = on;
+    if (on && this.wishlistMode) this.setWishlistMode(false);
+  }
+
+  /** Wishlist entries are only matched ("Bought it") when adding your own books. */
+  private get matchWishlist() {
+    return !this.wishlistMode && !this.borrowedMode;
   }
 
   card(key: number): ScanCard | undefined {
@@ -97,12 +112,17 @@ class ScanSession {
       code,
       isbn13: v.kind === 'isbn' ? v.isbn13 : '',
       isbn10: v.kind === 'isbn' ? v.isbn10 : '',
-      state: existing ? (existing.wishlist && !this.wishlistMode ? 'onWishlist' : 'duplicate') : 'looking',
+      state: existing ? (onWishlist(existing) && this.matchWishlist ? 'onWishlist' : 'duplicate') : 'looking',
       draft,
       sources: [],
       bookId: existing?.id,
     };
     this.cards = [card, ...this.cards].slice(0, 30);
+    if (existing && this.borrowedMode && notHere(existing)) {
+      scanFeedback('ok');
+      void this.borrowWished(card.key, existing.id);
+      return '';
+    }
     scanFeedback(existing ? 'duplicate' : 'ok');
     if (!existing && card.kind === 'barcode' && isMagazineCode(card.code)) {
       // A magazine (ISSN barcode): nothing can look it up, so the form opens for the title.
@@ -124,6 +144,10 @@ class ScanSession {
       card.draft = metadataToBook(out.metadata, card.isbn13, card.isbn10, card.kind === 'barcode' ? card.code : '');
       // Already on the wishlist under its title (no ISBN yet, or another edition's): offer "Bought it".
       const wished = this.wishlistMode ? undefined : library.findWishlistByTitle(card.draft.title);
+      if (wished && this.borrowedMode) {
+        await this.borrowWished(key, wished.id);
+        return;
+      }
       if (wished) {
         card.bookId = wished.id;
         card.wishBefore = $state.snapshot(wished) as Book;
@@ -140,10 +164,25 @@ class ScanSession {
     }
   }
 
+  /** A wishlist item you borrowed (Borrowed switch on): it moves into your collection as borrowed. */
+  private async borrowWished(key: number, id: string) {
+    const c = this.card(key);
+    if (!c) return;
+    await library.update(id, this.borrowedFields());
+    c.bookId = id;
+    c.draft = library.get(id) ?? c.draft;
+    c.state = 'saved';
+  }
+
+  private borrowedFields(): Partial<Book> {
+    return { borrowed_from: this.borrowedFrom.trim() || '?', borrowed_since: todayIso(), returned_on: '' };
+  }
+
   async save(key: number, book?: Book) {
     const c = this.card(key);
     if (!c) return;
-    const saved = await library.add({ ...(book ?? c.draft), wishlist: this.wishlistMode });
+    const borrowed = this.borrowedMode ? this.borrowedFields() : {};
+    const saved = await library.add({ ...(book ?? c.draft), wishlist: this.wishlistMode, ...borrowed });
     c.bookId = saved.id;
     c.draft = saved;
     c.state = 'saved';
@@ -168,10 +207,10 @@ class ScanSession {
     const language = guessLanguage(c.isbn13) || sample?.language || '';
     const cover_url = await findCover({ isbn13: c.isbn13, isbn10: c.isbn10, title, authors: sample?.authors });
     const wished = library.findWishlistByTitle(title);
-    if (wished && !this.wishlistMode) {
+    if (wished && this.matchWishlist) {
       c.bookId = wished.id;
       c.wishBefore = $state.snapshot(wished) as Book;
-      await library.update(wished.id, { isbn13: c.isbn13, isbn10: c.isbn10, language, cover_url: cover_url || wished.cover_url, wishlist: false, needs_details: false });
+      await library.update(wished.id, { isbn13: c.isbn13, isbn10: c.isbn10, language, cover_url: cover_url || wished.cover_url, ...BOUGHT, needs_details: false });
       c.state = 'bought';
       return;
     }
@@ -204,7 +243,7 @@ class ScanSession {
     if (c.wishBefore) {
       // Take the scanned copy's ISBN and cover, and fill in whatever else was blank.
       const d = c.draft;
-      const scanned: Partial<Book> = { wishlist: false, needs_details: false };
+      const scanned: Partial<Book> = { ...BOUGHT, needs_details: false };
       if (d.isbn13) scanned.isbn13 = d.isbn13;
       if (d.isbn10) scanned.isbn10 = d.isbn10;
       if (d.barcode) scanned.barcode = d.barcode;
@@ -213,7 +252,7 @@ class ScanSession {
       for (const k of ['year', 'pages'] as const) if (c.wishBefore[k] === null && d[k] !== null) scanned[k] = d[k];
       if (!c.wishBefore.authors.length && d.authors.length) scanned.authors = d.authors;
       await library.update(c.bookId, scanned);
-    } else await library.update(c.bookId, { wishlist: false });
+    } else await library.update(c.bookId, BOUGHT);
     c.state = 'bought';
   }
 

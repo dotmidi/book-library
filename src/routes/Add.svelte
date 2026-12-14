@@ -3,6 +3,7 @@
   import Scanner from '../components/Scanner.svelte';
   import ScanCardView from '../components/ScanCardView.svelte';
   import TitleResults from '../components/TitleResults.svelte';
+  import NamePicker from '../components/NamePicker.svelte';
   import { scanSession } from '../lib/scan/session.svelte';
   import { titleSearch } from '../lib/scan/titleSearch.svelte';
   import { looksLikeCode } from '../lib/lookup/findByTitle';
@@ -134,6 +135,21 @@
           </label>
         </li>
         <li>
+          <label class="list-row" for="borrowed-mode">
+            <span class="grow">{t.borrowedMode}</span>
+            <span class="end">
+              <input id="borrowed-mode" class="switch" type="checkbox" checked={scanSession.borrowedMode} onchange={(e) => scanSession.setBorrowedMode(e.currentTarget.checked)} />
+            </span>
+          </label>
+          {#if scanSession.borrowedMode}
+            <div class="inrow">
+              <label for="borrowed-from">{t.borrowFrom}</label>
+              <input id="borrowed-from" bind:value={scanSession.borrowedFrom} autocomplete="off" />
+              <NamePicker bind:value={scanSession.borrowedFrom} />
+            </div>
+          {/if}
+        </li>
+        <li>
           <label class="list-row" for="auto-save">
             <span class="grow">{t.autoSave}</span>
             <span class="end">
@@ -166,6 +182,12 @@
 </div>
 
 <style>
+  .inrow {
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    padding: 0 var(--s4) var(--s4);
+  }
   .add,
   .left {
     display: flex;

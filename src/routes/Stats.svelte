@@ -19,8 +19,11 @@
     return [...m.values()].sort((a, b) => b.value - a.value);
   }
 
-  // Wishlist items aren't owned yet, so they don't count.
-  const books = $derived(library.books.filter((b) => !b.wishlist));
+  // Wishlist items aren't owned yet, and borrowed books aren't yours, so they don't count.
+  const books = $derived(library.books.filter((b) => !b.wishlist && !b.borrowed_from));
+  // Borrowed books still count for reading, given back or not.
+  const borrowedAll = $derived(library.books.filter((b) => b.borrowed_from));
+  const borrowedNow = $derived(borrowedAll.filter((b) => !b.returned_on).length);
   // One figure per kind present (Books, CDs…); always at least Books.
   const kinds = $derived.by(() => {
     const c = countKinds(books);
@@ -30,12 +33,13 @@
   const copies = $derived(books.reduce((n, b) => n + (b.copies || 1), 0));
   const lent = $derived(books.filter((b) => b.lent_to).length);
   // Reading status only applies to things you read (not CDs or records).
-  const readables = $derived(books.filter(readable));
+  const readables = $derived([...books, ...borrowedAll].filter(readable));
   const readCount = $derived(readables.filter((b) => b.read_status === 'Read').length);
   const figures = $derived([
     ...kinds,
     { label: t.totalCopies, value: copies },
     { label: t.lentOut, value: lent },
+    ...(borrowedNow ? [{ label: t.borrowed, value: borrowedNow }] : []),
     ...(readables.length ? [{ label: t.readTotal, value: readCount }] : []),
   ]);
   const byLanguage = $derived(countBy(books.map((b) => b.language)));

@@ -1,7 +1,7 @@
 import type { BookField } from '../types';
 import { READ_STATUSES } from '../readStatus';
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 export const SPREADSHEET_TITLE = 'Shelfkeeper';
 export const BOOKS_TAB = 'Books';
 export const META_TAB = '_meta';
@@ -60,6 +60,9 @@ export const FIELDS: FieldDef[] = [
   { key: 'copies', kind: 'int', aliases: ['copy', 'aantal', 'exemplaren', 'adet', 'quantity', 'qty'], width: 60 },
   { key: 'lent_to', kind: 'text', aliases: ['lent', 'uitgeleend aan', 'borrower', 'odunc'], width: 110 },
   { key: 'lent_since', kind: 'date', aliases: ['uitgeleend sinds', 'lent on', 'lent date'], width: 100 },
+  { key: 'borrowed_from', kind: 'text', aliases: ['borrowed', 'geleend van', 'lender'], width: 110, since: 6 },
+  { key: 'borrowed_since', kind: 'date', aliases: ['geleend sinds', 'borrowed on', 'borrowed date'], width: 100, since: 6 },
+  { key: 'returned_on', kind: 'date', aliases: ['returned', 'teruggegeven', 'given back'], width: 100, since: 6 },
   { key: 'date_added', kind: 'date', aliases: ['added', 'toegevoegd', 'eklenme tarihi', 'date'], width: 100 },
   { key: 'needs_details', kind: 'bool', aliases: ['needs info', 'incomplete'], width: 90 },
   { key: 'wishlist', kind: 'bool', aliases: ['wish list', 'wish', 'verlanglijst', 'istek listesi'], width: 80, since: 2 },

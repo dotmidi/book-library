@@ -28,6 +28,12 @@ export interface Book {
   lent_to: string;
   /** yyyy-mm-dd or '' */
   lent_since: string;
+  /** Someone else's book you have: who it's from. */
+  borrowed_from: string;
+  /** yyyy-mm-dd or '' */
+  borrowed_since: string;
+  /** A borrowed book you gave back (yyyy-mm-dd): kept as reading history, out of the library. */
+  returned_on: string;
   /** yyyy-mm-dd or '' */
   date_added: string;
   needs_details: boolean;
@@ -84,6 +90,9 @@ export function emptyBook(): Book {
     copies: 1,
     lent_to: '',
     lent_since: '',
+    borrowed_from: '',
+    borrowed_since: '',
+    returned_on: '',
     date_added: '',
     needs_details: false,
     wishlist: false,

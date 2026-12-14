@@ -63,7 +63,8 @@ export async function readSharedLibrary(code: string): Promise<SharedLibrary> {
   const { header: head, tags } = info ? headerAndTags(info) : { header: [], tags: [] };
   const rows = values.valueRanges?.[0]?.values ?? [];
   const cols = resolveColumns(head.length ? head : ((rows[0] ?? []) as string[]), tags).columns;
-  const books = rowsToBooks(rows.slice(1), cols, 1).books.map(forFriends);
+  // Books you borrowed from someone are theirs, not part of your library.
+  const books = rowsToBooks(rows.slice(1), cols, 1).books.filter((b) => !b.borrowed_from).map(forFriends);
   const name = metaValue(values.valueRanges?.[1]?.values ?? [], 'display_name');
   return { code, name, books, loadedAt: Date.now() };
 }
