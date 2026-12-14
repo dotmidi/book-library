@@ -508,6 +508,9 @@
   }
   .selbtn {
     min-width: 5.5rem;
+    /* Hangs over the title line instead of making it taller: the title sits where every other
+       page's does, and shelves without the button (Lent out, Borrowed) don't jump. */
+    margin-block: -1rem;
   }
   .head h1 {
     margin: 0;

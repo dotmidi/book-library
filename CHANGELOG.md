@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.15.1 — 2026-12-14
+- Minor fix
+
 ## 1.15.0 — 2026-12-14
 - Wishlist categories: Ongoing series, Finished series, Individual volumes, Misc
 - Tap a missing series volume to see its details before adding it
