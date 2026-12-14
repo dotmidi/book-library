@@ -39,6 +39,8 @@ export interface Book {
   needs_details: boolean;
   /** On the wishlist (not owned yet). */
   wishlist: boolean;
+  /** Wishlist category, picked by hand: Ongoing series, Finished series, Individual volumes, Misc, or ''. */
+  wish_group: string;
   /** Read / Currently reading / Not read / Did not finish, or '' (not set). */
   read_status: ReadStatus;
   /** yyyy-mm-dd, only while read_status is Read; never filled in automatically. */
@@ -96,6 +98,7 @@ export function emptyBook(): Book {
     date_added: '',
     needs_details: false,
     wishlist: false,
+    wish_group: '',
     read_status: '',
     date_read: '',
   };

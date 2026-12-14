@@ -11,6 +11,7 @@
   import LibraryPage from './routes/Library.svelte';
   import Add from './routes/Add.svelte';
   import BookView from './routes/BookView.svelte';
+  import BookPreview from './routes/BookPreview.svelte';
   import EditBook from './routes/EditBook.svelte';
   import SeriesPick from './routes/SeriesPick.svelte';
   import Stats from './routes/Stats.svelte';
@@ -29,7 +30,7 @@
     { href: '#/more', name: 'more', label: t.navMore, icon: 'M5 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z' },
   ];
   const activeTab = $derived(
-    route.name === 'book' || route.name === 'edit' || route.name === 'library'
+    route.name === 'book' || route.name === 'edit' || route.name === 'preview' || route.name === 'library'
       ? 'library'
       : route.name === 'new' || route.name === 'series'
         ? 'add'
@@ -123,6 +124,8 @@
       <SeriesPick />
     {:else if route.name === 'book'}
       {#key route.params.id}<BookView id={route.params.id} />{/key}
+    {:else if route.name === 'preview'}
+      {#key route.query.toString()}<BookPreview query={route.query} />{/key}
     {:else if route.name === 'edit'}
       {#key route.params.id}<EditBook id={route.params.id} />{/key}
     {:else if route.name === 'new'}

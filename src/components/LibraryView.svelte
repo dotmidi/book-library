@@ -8,6 +8,7 @@
   import { displayTitle, matchesQuery, sortKeyAuthor, titleSortKey, uniqueSorted } from '../lib/search';
   import { todayIso, type Book } from '../lib/types';
   import { borrowedNow, inCollection, onWishlist } from '../lib/borrow';
+  import { WISH_GROUPS, byWishGroup } from '../lib/wishGroups';
   import { locationFlag } from '../lib/countries';
   import { countKinds } from '../lib/categories';
   import { BADGE_STATUSES, READ_STATUSES, formatDay, readable, shownStatus } from '../lib/readStatus';
@@ -113,7 +114,8 @@
   // Reading status only applies to owned things you read (not the wishlist, not music).
   const hasStatusFilter = $derived(shelf === 'owned' && shelfBooks.some(readable));
   // Reading status choices only count on the shelf that has them.
-  const activePicks = $derived<Picks>({ ...picks, status: hasStatusFilter ? picks.status : [] });
+  // Wishlist categories only count on the wishlist.
+  const activePicks = $derived<Picks>({ ...picks, status: hasStatusFilter ? picks.status : [], group: shelf === 'wishlist' ? picks.group : [] });
   const filtersOn = $derived(Boolean(query) || FILTER_KEYS.some((k) => activePicks[k].length));
   let panel = $state(false);
   /** The filter whose choices are open in the panel. */
@@ -131,6 +133,7 @@
   const plain = (v: string) => v;
   const filterDefs = $derived<FilterDef[]>(
     (<FilterDef[]>[
+      ...(shelf === 'wishlist' ? [{ key: 'group', label: t.fieldLabels.wish_group, values: [...WISH_GROUPS], none: t.wishGroupNames[''], name: (v: string) => t.wishGroupNames[v] }] : []),
       { key: 'cat', label: t.fieldLabels.category, values: categories, none: t.noCategory, name: plain },
       { key: 'lang', label: t.fieldLabels.language, values: languages, none: t.noLanguage, name: plain },
       { key: 'author', label: t.authorOrArtist, values: authors, name: plain },
@@ -180,6 +183,11 @@
     return [...base].sort(cmp[sort]);
   });
   const visible = $derived(filtered.slice(0, limit));
+  // The wishlist under its categories (#11); no headings while nothing is sorted yet.
+  const sections = $derived.by(() => {
+    const groups = shelf === 'wishlist' ? byWishGroup(visible) : [];
+    return groups.some((g) => g.group) ? groups.map((g) => ({ title: t.wishGroupNames[g.group], books: g.books })) : [{ title: '', books: visible }];
+  });
 
   // Once the page has settled, load the rest of this shelf's covers in the background,
   // so filtering or sorting doesn't make pictures pop in one by one.
@@ -217,7 +225,7 @@
     {/if}
   </div>
 
-  <div class="shelves" role="group" aria-label={t.shelvesLabel}>
+  <div class="shelves" class:four={!!(lent.length || shelf === 'lent') && !!(borrowed.length || shelf === 'borrowed')} role="group" aria-label={t.shelvesLabel}>
     <button aria-pressed={shelf === 'owned'} class:active={shelf === 'owned'} onclick={() => ((shelf = 'owned'), (selected = {}))}>
       {t.myBooks} <span class="count">{owned.length}</span>
     </button>
@@ -406,9 +414,16 @@
 
     {#if filtered.length === 0}
       <p class="muted">{t.noMatches}</p>
-    {:else if view === 'grid'}
+    {:else}
+      {#each sections as sec, i (sec.title)}
+        {#if sec.title}<h2 class="group-title wishgroup" class:first={i === 0} class:flush={view === 'grid'}>{sec.title}</h2>{/if}
+        {@render items(sec.books)}
+      {/each}
+    {/if}
+    {#snippet items(list: Book[])}
+    {#if view === 'grid'}
       <ul class="grid">
-        {#each visible as b (b.id)}
+        {#each list as b (b.id)}
           <li>
             <!-- Same tile in both modes (no layout jump); in select mode it's a real tick box instead of a link. -->
             {#if selecting}
@@ -425,7 +440,7 @@
       </ul>
     {:else}
       <ul class="list">
-        {#each visible as b (b.id)}
+        {#each list as b (b.id)}
           <li>
             {#if selecting}
               <label class="list-row lrow" class:sel={selected[b.id]}>
@@ -440,6 +455,7 @@
         {/each}
       </ul>
     {/if}
+    {/snippet}
     {#if filtered.length > limit}
       <button class="wide more" onclick={() => (limit += 200)}>{t.showMore} ({filtered.length - limit})</button>
     {/if}
@@ -458,6 +474,16 @@
   /* Same gap under the shelf buttons as the search bar has on the other shelves. */
   .lentlist {
     margin-top: var(--s3);
+  }
+  .wishgroup {
+    margin-top: var(--s5);
+  }
+  .wishgroup.first {
+    margin-top: var(--s2);
+  }
+  /* Covers have no card around them, so the heading starts where they do. */
+  .wishgroup.flush {
+    padding-left: 0;
   }
   .backtitle {
     margin-top: var(--s5);
@@ -486,12 +512,20 @@
   .head h1 {
     margin: 0;
   }
+  /* Fits a phone: the padding shrinks with the screen; four shelves at once scroll sideways if they must. */
   .shelves {
-    display: inline-flex;
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
     margin: 0.75rem 0 0.25rem;
     background: var(--surface-2);
     border-radius: 999px;
     padding: 3px;
+  }
+  .shelves::-webkit-scrollbar {
+    display: none;
   }
   .shelves {
     align-items: center;
@@ -501,13 +535,33 @@
     min-height: 36px;
     border: 0;
     background: transparent;
-    min-height: 36px;
-    padding: 0.25rem 1rem;
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0.25rem clamp(0.6rem, 2.6vw, 1rem);
     font-size: 0.92rem;
   }
   .shelves button.active {
     background: var(--surface);
     box-shadow: var(--shadow);
+  }
+  /* On a phone the bar spans the page, lined up with the search row under it. */
+  @media (max-width: 560px) {
+    .shelves {
+      width: 100%;
+    }
+    /* The spare width shared out, so every label has the same space around it. */
+    .shelves > button {
+      flex: 1 0 auto;
+    }
+    /* Four shelves don't fit one row on a phone: two rows of two. */
+    .shelves.four {
+      flex-wrap: wrap;
+      overflow: visible;
+      border-radius: 1.4rem;
+    }
+    .shelves.four > button {
+      flex-basis: 50%;
+    }
   }
   .count {
     color: var(--muted);

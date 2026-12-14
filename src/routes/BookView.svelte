@@ -8,6 +8,7 @@
   import ShopMenu from '../components/ShopMenu.svelte';
   import NamePicker from '../components/NamePicker.svelte';
   import { BOUGHT, borrowedNow, onWishlist } from '../lib/borrow';
+  import { WISH_GROUPS, parseWishGroup } from '../lib/wishGroups';
   import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
   import { lookupBook, fillBlanks } from '../lib/lookup/service';
@@ -30,9 +31,28 @@
     friendCode = '',
     backHref = '#/',
     backLabel = t.navLibrary,
-  }: { id?: string; friendBook?: Book; friendBooks?: Book[]; friendCode?: string; backHref?: string; backLabel?: string } = $props();
+    preview,
+    previewLooking = false,
+    previewOut = '',
+    onwishlist,
+  }: {
+    id?: string;
+    friendBook?: Book;
+    friendBooks?: Book[];
+    friendCode?: string;
+    backHref?: string;
+    backLabel?: string;
+    /** A series volume you don't have yet: shown, not saved (BookPreview). */
+    preview?: Book;
+    previewLooking?: boolean;
+    /** Its English release date, when known and still to come. */
+    previewOut?: string;
+    onwishlist?: () => void;
+  } = $props();
   const readonly = $derived(Boolean(friendBook));
-  const book = $derived(friendBook ?? library.get(id));
+  /** Your own book from the library: everything can be changed. */
+  const own = $derived(!readonly && !preview);
+  const book = $derived(friendBook ?? preview ?? library.get(id));
   /** The open name form: lending the book out, or noting who you borrowed it from. */
   let nameForm = $state<'' | 'lend' | 'borrow'>('');
   let personName = $state('');
@@ -47,7 +67,7 @@
 
   // No summary yet: look one up and save it in the sheet (your own books only).
   $effect(() => {
-    if (!book || readonly || book.summary || !book.isbn13 || isMusic(book)) return;
+    if (!book || !own || book.summary || !book.isbn13 || isMusic(book)) return;
     const id = book.id;
     let cancelled = false;
     const timer = setTimeout(() => (findingSummary = true), 300);
@@ -66,7 +86,7 @@
     };
   });
 
-  const hasStatus = $derived(!!book && !readonly && (!book.wishlist || !!book.borrowed_from) && readable(book));
+  const hasStatus = $derived(!!book && own && (!book.wishlist || !!book.borrowed_from) && readable(book));
 
   function setStatus(status: ReadStatus) {
     if (!book || status === book.read_status) return;
@@ -79,7 +99,7 @@
   let noteTimer: ReturnType<typeof setTimeout> | undefined;
   // A new book, or the note changed elsewhere (another device) while you're not typing in it.
   $effect(() => {
-    if (!book || readonly) return;
+    if (!book || !own) return;
     const { id: bookId, notes } = book;
     untrack(() => {
       if (bookId !== noteFor) {
@@ -197,7 +217,15 @@
           {#if !readonly && book.borrowed_from}<span class="chip lent">{book.returned_on ? t.returnedChip : t.borrowed}</span>{/if}
           {#if book.needs_details || !book.title}<span class="chip warn">{t.needsDetailsBadge}</span>{/if}
         </div>
-        {#if !readonly}
+        {#if preview}
+          <!-- Not in your library: only add it, or shop for it. -->
+          {#if !book.isbn13}<p class="notout">{previewOut ? t.seriesOut(previewOut) : t.notOutYet(book.language)}</p>{/if}
+          <div class="row actions">
+            <button class="primary" onclick={onwishlist}>{t.seriesAddWishlist}</button>
+            <ShopMenu links={shopLinks(book)} />
+            {#if previewLooking}<span class="muted small"><Dots text={t.lookingUp} /></span>{/if}
+          </div>
+        {:else if !readonly}
           <div class="row actions">
             {#if onWishlist(book)}<button class="primary" onclick={() => library.update(book.id, BOUGHT)}>{t.boughtIt}</button>{/if}
             <a class="button" class:primary={!onWishlist(book)} href="#/book/{book.id}/edit">{t.edit}</a>
@@ -243,6 +271,22 @@
           <p class="sumcard muted" role="status"><Dots text={t.gettingSummary} /></p>
         </section>
       {/if}
+      {#if own && onWishlist(book)}
+        {@const current = parseWishGroup(book.wish_group)}
+        <section aria-labelledby="bv-wishgroup">
+          <h2 class="group-title" id="bv-wishgroup">{t.fieldLabels.wish_group}</h2>
+          <div class="seg" role="group" aria-labelledby="bv-wishgroup">
+            {#each WISH_GROUPS as g (g)}
+              <span class="segitem" class:active={current === g}>
+                <!-- Tapping the chosen one again takes it back to Not sorted. -->
+                <button aria-pressed={current === g} onclick={() => library.update(book.id, { wish_group: current === g ? '' : g })}>
+                  <span class="label">{t.wishGroupNames[g]}</span>
+                </button>
+              </span>
+            {/each}
+          </div>
+        </section>
+      {/if}
       {#if hasStatus}
         <section aria-labelledby="bv-status">
           <h2 class="group-title" id="bv-status">{t.fieldLabels.read_status}</h2>
@@ -283,7 +327,7 @@
         </section>
       {/if}
 
-      {#if !readonly}
+      {#if own}
         <section aria-labelledby="bv-notes">
           <h2 class="group-title"><label id="bv-notes" for="bv-note">{t.fieldLabels.notes}</label></h2>
           <textarea
@@ -305,7 +349,7 @@
         </section>
       {/if}
 
-      {#if !readonly}
+      {#if own}
         <section aria-labelledby="bv-lending">
           <h2 class="group-title" id="bv-lending">{t.lending}</h2>
           <ul class="list">
@@ -354,7 +398,7 @@
         </section>
       {/if}
 
-      {#if rows.length || !readonly}
+      {#if rows.length || own}
         <section aria-labelledby="bv-details">
           <h2 class="group-title" id="bv-details">{t.details}</h2>
           <ul class="list">
@@ -365,7 +409,7 @@
                 <span class="v">{#if k === 'location' && locationFlag(String(v))}<span aria-hidden="true">{locationFlag(String(v))}</span>{' '}{/if}{v}</span>
               </li>
             {/each}
-            {#if !readonly}
+            {#if own}
               <li class="list-row kv">
                 <span class="k" id="bv-copies">{t.fieldLabels.copies}</span>
                 <span class="v stepper" role="group" aria-labelledby="bv-copies">
@@ -386,7 +430,7 @@
         bookHref={(b) => (readonly ? `#/friends/${friendCode}/book/${b.id}` : `#/book/${b.id}`)}
       />
 
-      {#if !readonly}
+      {#if own}
         <ul class="list">
           <li><ConfirmButton block class="list-row danger" label={t.deleteBook} confirmLabel={t.confirmDelete} onconfirm={remove} /></li>
         </ul>
@@ -396,6 +440,11 @@
 </div>
 
 <style>
+  .notout {
+    margin: 0;
+    font-size: 0.9rem;
+    color: var(--warn-ink);
+  }
   .narrow {
     max-width: 760px;
   }

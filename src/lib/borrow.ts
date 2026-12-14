@@ -19,4 +19,4 @@ export const inCollection = (b: BorrowFields) => borrowedNow(b) || (!b.wishlist 
 export const notHere = (b: BorrowFields) => !inCollection(b);
 
 /** A wishlist item you buy is simply yours: borrowing details go. */
-export const BOUGHT: Partial<Book> = { wishlist: false, borrowed_from: '', borrowed_since: '', returned_on: '' };
+export const BOUGHT: Partial<Book> = { wishlist: false, wish_group: '', borrowed_from: '', borrowed_since: '', returned_on: '' };

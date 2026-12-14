@@ -6,15 +6,17 @@
   import { toast } from '../lib/toast.svelte';
   import { t } from '../lib/strings';
   import { READ_STATUSES, readable, type ReadStatus } from '../lib/readStatus';
+  import { WISH_GROUPS, type WishGroup } from '../lib/wishGroups';
 
   let { ids, shelf, ondone }: { ids: string[]; shelf: 'owned' | 'wishlist'; ondone: () => void } = $props();
 
-  type Panel = '' | 'location' | 'category' | 'tag' | 'status';
+  type Panel = '' | 'location' | 'category' | 'tag' | 'status' | 'wishgroup';
   let panel = $state<Panel>('');
   let location = $state('');
   let category = $state('');
   let tagText = $state('');
   let status = $state<ReadStatus>('');
+  let wishGroup = $state<WishGroup>('');
   // Reading status only applies to things you read: CDs, records and the like are skipped.
   const readableIds = $derived(ids.filter((id) => { const b = library.get(id); return !!b && readable(b); }));
   let busy = $state(false);
@@ -36,6 +38,7 @@
   const setCategory = () => run((id) => library.update(id, { category: category.trim() }), t.bulkDone(ids.length));
   // The read date is never filled in by bulk; leaving Read clears it (library.update enforces that).
   const setStatus = () => run((id) => library.update(id, { read_status: status }), t.bulkDone(readableIds.length), readableIds);
+  const setWishGroup = () => run((id) => library.update(id, { wish_group: wishGroup }), t.bulkDone(ids.length));
   function addTag() {
     const tag = tagText.trim();
     if (!tag) return;
@@ -81,6 +84,15 @@
       </select>
       <div class="row"><button class="primary" disabled={busy} onclick={setStatus}>{t.apply}</button><button onclick={() => (panel = '')}>{t.cancel}</button></div>
     </div>
+  {:else if panel === 'wishgroup'}
+    <div class="panel">
+      <label for="bulk-wishgroup">{t.setWishGroupFor(ids.length)}</label>
+      <select id="bulk-wishgroup" bind:value={wishGroup}>
+        <option value="">{t.wishGroupNames['']}</option>
+        {#each WISH_GROUPS as g (g)}<option value={g}>{t.wishGroupNames[g]}</option>{/each}
+      </select>
+      <div class="row"><button class="primary" disabled={busy} onclick={setWishGroup}>{t.apply}</button><button onclick={() => (panel = '')}>{t.cancel}</button></div>
+    </div>
   {:else if panel === 'tag'}
     <div class="panel">
       <label for="bulk-tag">{t.tagFor(ids.length)}</label>
@@ -98,6 +110,7 @@
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'location')}>{t.fieldLabels.location}</button>
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'category')}>{t.fieldLabels.category}</button>
       <button class="small" disabled={!ids.length} onclick={() => (panel = 'tag')}>{t.fieldLabels.tags}</button>
+      {#if shelf === 'wishlist'}<button class="small" disabled={!ids.length} onclick={() => (panel = 'wishgroup')}>{t.fieldLabels.wish_group}</button>{/if}
       {#if shelf === 'owned'}<button class="small" disabled={!readableIds.length} onclick={() => (panel = 'status')}>{t.statusShort}</button>{/if}
       <button class="small" disabled={!ids.length || busy} onclick={moveShelf}>{shelf === 'owned' ? t.toWishlist : t.boughtIt}</button>
       <ConfirmButton class="small danger" disabled={!ids.length || busy} label={t.deleteBook} confirmLabel={t.confirmDelete} onconfirm={remove} />

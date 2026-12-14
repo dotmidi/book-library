@@ -1,7 +1,8 @@
 import type { BookField } from '../types';
 import { READ_STATUSES } from '../readStatus';
+import { WISH_GROUPS } from '../wishGroups';
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 export const SPREADSHEET_TITLE = 'Shelfkeeper';
 export const BOOKS_TAB = 'Books';
 export const META_TAB = '_meta';
@@ -62,6 +63,7 @@ export const FIELDS: FieldDef[] = [
   { key: 'lent_since', kind: 'date', aliases: ['uitgeleend sinds', 'lent on', 'lent date'], width: 100 },
   { key: 'borrowed_from', kind: 'text', aliases: ['borrowed', 'geleend van', 'lender'], width: 110, since: 6 },
   { key: 'borrowed_since', kind: 'date', aliases: ['geleend sinds', 'borrowed on', 'borrowed date'], width: 100, since: 6 },
+  { key: 'wish_group', kind: 'choice', choices: WISH_GROUPS, aliases: ['wishlist category', 'wish category', 'wishlist group', 'verlanglijst categorie'], width: 130, since: 7 },
   { key: 'returned_on', kind: 'date', aliases: ['returned', 'teruggegeven', 'given back'], width: 100, since: 6 },
   { key: 'date_added', kind: 'date', aliases: ['added', 'toegevoegd', 'eklenme tarihi', 'date'], width: 100 },
   { key: 'needs_details', kind: 'bool', aliases: ['needs info', 'incomplete'], width: 90 },

@@ -171,6 +171,7 @@ export const t = {
     read_status: 'Reading status',
     date_read: 'Date read',
     summary: 'Summary',
+    wish_group: 'Wishlist category',
   } as Record<string, string>,
   readStatusNames: {
     '': 'Not set',
@@ -180,6 +181,13 @@ export const t = {
     'Did not finish': 'Did not finish',
   } as Record<string, string>,
   statusShort: 'Status',
+  wishGroupNames: {
+    'Ongoing series': 'Ongoing series',
+    'Finished series': 'Finished series',
+    'Individual volumes': 'Individual volumes',
+    Misc: 'Misc',
+    '': 'Not sorted',
+  } as Record<string, string>,
   authorsHelp: 'Separate several authors with a semicolon ( ; )',
   tagsHelp: 'Separate tags with commas, e.g. novel, favourite',
   lending: 'Lending',
@@ -319,6 +327,7 @@ export const t = {
   apply: 'Apply',
   setLocationFor: (n: number) => `Set the location of ${n} ${n === 1 ? 'item' : 'items'} to:`,
   setCategoryFor: (n: number) => `Set the category of ${n} ${n === 1 ? 'item' : 'items'} to:`,
+  setWishGroupFor: (n: number) => `Set the wishlist category of ${n} ${n === 1 ? 'item' : 'items'} to:`,
   setStatusFor: (n: number) => `Set the reading status of ${n} ${n === 1 ? 'item' : 'items'} to:`,
   tagFor: (n: number) => `Tag to add to or remove from ${n} ${n === 1 ? 'item' : 'items'}:`,
   addTag: 'Add tag',
@@ -344,6 +353,7 @@ export const t = {
     return `Out ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}`;
   },
   seriesAddWishlist: 'Add to wishlist',
+  notOutYet: (language: string) => (language ? `Not out in ${language} yet, so details are missing.` : 'Not out yet, so details are missing.'),
   seriesAddWishlistFor: (what: string) => `Add ${what} to wishlist`,
   seriesAddAllMissing: 'Add all missing to wishlist',
   addedToWishlist: (n: number) => `Added ${n} to your wishlist`,

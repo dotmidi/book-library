@@ -4,14 +4,15 @@
  */
 import type { Book } from './types';
 import { readable, shownStatus } from './readStatus';
+import { parseWishGroup } from './wishGroups';
 
-export type FilterKey = 'loc' | 'cat' | 'lang' | 'author' | 'tag' | 'status';
-export const FILTER_KEYS: FilterKey[] = ['loc', 'cat', 'lang', 'author', 'tag', 'status'];
+export type FilterKey = 'loc' | 'cat' | 'lang' | 'author' | 'tag' | 'status' | 'group';
+export const FILTER_KEYS: FilterKey[] = ['loc', 'cat', 'lang', 'author', 'tag', 'status', 'group'];
 /** "Not set" choice (no location, no category…). */
 export const NONE = '__none';
 export type Picks = Record<FilterKey, string[]>;
 
-export const noPicks = (): Picks => ({ loc: [], cat: [], lang: [], author: [], tag: [], status: [] });
+export const noPicks = (): Picks => ({ loc: [], cat: [], lang: [], author: [], tag: [], status: [], group: [] });
 
 const eq = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -29,6 +30,8 @@ function matchesOne(b: Book, key: FilterKey, v: string): boolean {
       return b.tags.some((x) => eq(x, v));
     case 'status':
       return v === NONE ? readable(b) && !shownStatus(b) : shownStatus(b) === v;
+    case 'group':
+      return parseWishGroup(b.wish_group) === (v === NONE ? '' : v);
   }
 }
 

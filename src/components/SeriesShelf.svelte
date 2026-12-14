@@ -129,6 +129,14 @@
     return { ...emptyBook(), id: `vol-${tile.n}`, title: tile.title, isbn13: tile.isbn13, authors: book.authors, cover_url: tile.cover };
   }
 
+  function previewHref(tile: Tile): string {
+    const q = new URLSearchParams({ title: tile.title, from: book.id === 'preview' ? new URLSearchParams(location.hash.split('?')[1] ?? '').get('from') ?? '' : book.id });
+    if (tile.isbn13) q.set('isbn', tile.isbn13);
+    if (tile.cover) q.set('cover', tile.cover);
+    if (tile.upcoming) q.set('out', tile.upcoming);
+    return `#/preview?${q}`;
+  }
+
   async function addToWishlist(tile: Tile) {
     const sample = book;
     await library.add({
@@ -169,7 +177,7 @@
     </div>
     <ul class="vols">
       {#each tiles as tile (tile.n)}
-        <li class:missing={!tile.owned && !tile.wished} class:here={(tile.owned ?? tile.wished)?.id === book.id}>
+        <li class:missing={!tile.owned && !tile.wished} class:here={(tile.owned ?? tile.wished)?.id === book.id || (book.id === 'preview' && tile.title === book.title)}>
           {#if tile.owned}
             <a href={bookHref(tile.owned)} class="vol">
               <Cover book={tile.owned} />
@@ -183,9 +191,12 @@
             </a>
           {:else}
             <div class="vol">
-              <span class="coverwrap dim"><Cover book={placeholderBook(tile)} /></span>
-              <span class="label">{tile.label}</span>
-              {#if tile.upcoming}<span class="label">{t.seriesOut(tile.upcoming)}</span>{/if}
+              <!-- Not yours yet: opens a preview of its book page. -->
+              <a class="vol" href={readonly ? undefined : previewHref(tile)}>
+                <span class="coverwrap dim"><Cover book={placeholderBook(tile)} /></span>
+                <span class="label">{tile.label}</span>
+                {#if tile.upcoming}<span class="label">{t.seriesOut(tile.upcoming)}</span>{/if}
+              </a>
               {#if !readonly}
                 <span class="tilebtns">
                   <button class="small plus" onclick={() => addToWishlist(tile)} aria-label={t.seriesAddWishlistFor(tile.label)} title={t.seriesAddWishlist}>+</button>
@@ -216,9 +227,10 @@
     gap: var(--s2);
     flex-wrap: wrap;
   }
+  /* No card under it: the title starts where the covers do. */
   .head h2 {
     margin: 0;
-    padding-right: 0;
+    padding: 0;
   }
   .chip.done {
     background: var(--ok-soft);

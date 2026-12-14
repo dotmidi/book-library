@@ -6,6 +6,7 @@ import { isbnFromCell, isValidIsbn10, isValidIsbn13, isbn10to13, isbn13to10 } fr
 import { emptyBook, newId, type Book, type BookField } from '../types';
 import { languageName } from '../languages';
 import { parseReadStatus, withReadRules } from '../readStatus';
+import { parseWishGroup } from '../wishGroups';
 import { FIELDS, FIELD_BY_KEY, columnLetter, matchHeader, type FieldDef, type FieldKey } from './schema';
 
 export type ColumnMap = Partial<Record<FieldKey, number>>;
@@ -175,7 +176,7 @@ export function rowToBook(row: unknown[], cols: ColumnMap): ParsedRow {
         (book[key] as boolean) = parseBool(v);
         break;
       case 'choice':
-        (book[key] as string) = parseReadStatus(v);
+        (book[key] as string) = key === 'wish_group' ? parseWishGroup(v) : parseReadStatus(v);
         break;
     }
   }
