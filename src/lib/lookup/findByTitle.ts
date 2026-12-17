@@ -1,10 +1,10 @@
 /**
  * Title search on the Add page (#1): type words, press Enter, pick a result.
  *
- * Asks Google Books, Open Library and MusicBrainz at the same time (free-text
- * searches, ten results each), merges them, drops duplicates (by ISBN or
- * barcode; Google's entry wins, since Open Library's ISBN list covers every
- * edition) and puts the best match first, books and CDs mixed.
+ * Asks Open Library and Google Books (books) and MusicBrainz and Discogs (music) at
+ * the same time, ten results each, and merges them. Open Library leads: it knows how
+ * many people logged a book, so among results that contain everything typed the most
+ * read books come first. Google Books fills in what Open Library is missing.
  */
 import { config } from '../config';
 import { isValidIsbn10, isValidIsbn13, isbn10to13 } from '../isbn';
@@ -38,6 +38,10 @@ export interface TitleResult {
   rank: number;
   /** Open Library's series for this book ("Harry Potter", position 2), when it records one. */
   olSeries?: { key: string; name: string; position: number };
+  /** How many people logged this book on Open Library (0 or missing: not known). */
+  popularity?: number;
+  /** Open Library's title for the book when its edition is called differently ("1984" for "Nineteen eighty-four"). */
+  workTitle?: string;
 }
 
 /** "HERO," → "HERO": some records end a name with list punctuation. */
@@ -114,6 +118,7 @@ interface OLDoc {
   first_publish_year?: number;
   cover_i?: number;
   editions?: { docs?: OLEdition[] };
+  readinglog_count?: number;
   series_key?: string[];
   series_name?: string[];
   series_position?: string[];
@@ -150,11 +155,13 @@ export function mapOpenLibrary(docs: OLDoc[] | undefined, offset = 0): TitleResu
       category: '',
       rank: offset + i,
       olSeries: olSeriesOf(d),
+      popularity: d.readinglog_count ?? 0,
+      ...(ed?.title && d.title && ed.title !== d.title ? { workTitle: d.title } : {}),
     };
   });
 }
 
-const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,series_key,series_name,series_position,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publish_date,editions.publisher,editions.cover_i';
+const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,readinglog_count,series_key,series_name,series_position,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publish_date,editions.publisher,editions.cover_i';
 
 async function searchOpenLibrary(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
   const p = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), fields: OL_FIELDS });
@@ -231,20 +238,33 @@ function words(s: string): string[] {
  */
 export function matchScore(query: string, r: Pick<TitleResult, 'title' | 'subtitle' | 'authors'>): number {
   const q = words(query);
-  const title = [r.title, r.subtitle].join(' ');
-  const t = words(title);
+  const t = words([r.title, r.subtitle].join(' '));
   if (!q.length || !t.length) return 0;
-  const hay = new Set([...t, ...words(r.authors.join(' '))]);
-  const found = q.filter((w) => hay.has(w) || [...hay].some((h) => h.length > 2 && (h.includes(w) || w.includes(h)))).length;
   const inTitle = t.filter((w) => q.includes(w)).length / t.length;
-  return (found / q.length) * 0.75 + inTitle * 0.25;
+  return (wordsFound(q, t, r.authors) / q.length) * 0.75 + inTitle * 0.25;
+}
+
+function wordsFound(q: string[], titleWords: string[], authors: string[]): number {
+  const hay = new Set([...titleWords, ...words(authors.join(' '))]);
+  return q.filter((w) => hay.has(w) || [...hay].some((h) => h.length > 2 && (h.includes(w) || w.includes(h)))).length;
 }
 
 /**
- * One list: duplicates dropped (same ISBN or barcode; Google's copy wins and
- * borrows a missing cover), best match first. Within the same score a source's
- * own order decides.
+ * Results with every typed word in their title or authors, by how many people logged them,
+ * in steps of ten (1–9, 10–99, 100–999 …) so a handful more doesn't beat a better title.
+ * 0: a word is missing; 1: all found, popularity not known.
  */
+export function popularityStep(query: string, r: Pick<TitleResult, 'title' | 'subtitle' | 'authors' | 'popularity' | 'workTitle'>): number {
+  const q = words(query);
+  if (!q.length) return 0;
+  const has = (title: string) => {
+    const t = words(title);
+    return t.length > 0 && wordsFound(q, t, r.authors) === q.length;
+  };
+  if (!has([r.title, r.subtitle].join(' ')) && !(r.workTitle && has(r.workTitle))) return 0;
+  return 1 + Math.floor(Math.log10((r.popularity ?? 0) + 1));
+}
+
 /**
  * English first: a book in English gets a boost, one that doesn't say its language half of it.
  * The boost never lifts a poor match over a good one (an exact title in Portuguese still beats
@@ -258,34 +278,46 @@ export function languageBoost(r: Pick<TitleResult, 'language' | 'barcode' | 'sou
 }
 
 /**
- * Typed exactly an artist's or author's name ("ado", "tolkien"): their own work goes up.
+ * Typed exactly an artist's name ("ado"): their own records go up. Music only: books have
+ * popularity for that ("tolkien"), and a knock-off whose "author" is its title must not climb.
  * Not when the title already is what was typed (a band called Dune doesn't pass the novel Dune).
  */
-export function creatorBonus(query: string, r: Pick<TitleResult, 'title' | 'subtitle' | 'authors'>): number {
+export function creatorBonus(query: string, r: Pick<TitleResult, 'title' | 'subtitle' | 'authors' | 'source'>): number {
+  if (!isMusic(r)) return 0;
   const q = words(query);
   if (!q.length || words([r.title, r.subtitle].join(' ')).join(' ') === q.join(' ')) return 0;
   const names = new Set(words(r.authors.join(' ')));
   return q.every((w) => names.has(w)) ? 0.1 : 0;
 }
 
+/** A copy of the same book from a source further down: only its filled-in fields count. */
+function fillGaps(lead: TitleResult, other: TitleResult): TitleResult {
+  const out = { ...lead };
+  for (const k of ['subtitle', 'year', 'language', 'publisher', 'cover_url', 'isbn10'] as const) {
+    if (!out[k] && other[k]) (out as Record<string, unknown>)[k] = other[k];
+  }
+  if (!out.authors.length) out.authors = other.authors;
+  return out;
+}
+
+/**
+ * One list, duplicates dropped (same ISBN or barcode: Open Library's copy leads, the other
+ * fills its gaps). Order: typing a creator's exact name lifts their work; then results with
+ * every typed word, most logged first (popularityStep); then how well the words match, with
+ * English first among equal matches; books before CDs; then each source's own order.
+ */
 export function mergeResults(query: string, lists: TitleResult[][]): TitleResult[] {
-  const order = { google: 0, openlibrary: 1, musicbrainz: 2, discogs: 3 };
+  const order = { openlibrary: 0, google: 1, musicbrainz: 2, discogs: 3 };
   const byKey = new Map<string, TitleResult>();
   for (const r of lists.flat()) {
     if (!r.title) continue;
     const prev = byKey.get(r.key);
-    if (!prev) {
-      byKey.set(r.key, r);
-    } else if (order[r.source] < order[prev.source]) {
-      byKey.set(r.key, { ...r, cover_url: r.cover_url || prev.cover_url, language: r.language || prev.language });
-    } else if (!prev.cover_url && r.cover_url) {
-      byKey.set(r.key, { ...prev, cover_url: r.cover_url });
-    }
+    if (!prev) byKey.set(r.key, r);
+    else byKey.set(r.key, order[r.source] < order[prev.source] ? fillGaps(r, prev) : fillGaps(prev, r));
   }
   return [...byKey.values()]
-    .map((r) => ({ r, s: matchScore(query, r) + languageBoost(r) + creatorBonus(query, r) }))
-    // Equal matches: books before CDs ("1984" the novel before an album called 1984), then each source's own order.
-    .sort((a, b) => b.s - a.s || Number(!!a.r.barcode) - Number(!!b.r.barcode) || a.r.rank - b.r.rank || order[a.r.source] - order[b.r.source])
+    .map((r) => ({ r, c: creatorBonus(query, r), p: popularityStep(query, r), s: matchScore(query, r) + languageBoost(r) }))
+    .sort((a, b) => b.c - a.c || b.p - a.p || b.s - a.s || Number(!!a.r.barcode) - Number(!!b.r.barcode) || a.r.rank - b.r.rank || order[a.r.source] - order[b.r.source])
     .map((x) => x.r);
 }
 

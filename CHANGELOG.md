@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.16.0 — 2026-12-17
+- Title search puts the most read books first
+
 ## 1.15.1 — 2026-12-14
 - Minor fix
 

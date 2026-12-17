@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
+import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, popularityStep, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
 
 const r = (over: Partial<TitleResult>): TitleResult => ({
   key: over.isbn13 || over.barcode || Math.random().toString(),
@@ -82,14 +82,44 @@ describe('merging', () => {
     expect(out.indexOf('1')).toBeLessThan(out.indexOf('4')); // an exact title in Portuguese beats a poor English match
   });
 
-  it("drops duplicates (Google's copy wins and borrows a missing cover), best match first", () => {
-    const google = [r({ source: 'google', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', rank: 1 }), r({ source: 'google', isbn13: '9780000000001', title: 'Night Shift', rank: 0 })];
-    const ol = [r({ source: 'openlibrary', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', cover_url: 'https://ol/cover.jpg', rank: 0 })];
+  it("drops duplicates (Open Library's copy leads, Google's fills its gaps), best match first", () => {
+    const google = [r({ source: 'google', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', cover_url: 'https://g/cover.jpg', language: 'English', rank: 1 }), r({ source: 'google', isbn13: '9780000000001', title: 'Night Shift', rank: 0 })];
+    const ol = [r({ source: 'openlibrary', isbn13: '9781974720514', title: 'Call of the Night, Vol. 1', publisher: 'VIZ Media', popularity: 4, rank: 0 })];
     const mb = [r({ source: 'musicbrainz', barcode: '4534530140937', title: 'Night Call', rank: 0 })];
     const out = mergeResults('call of the night', [google, ol, mb]);
     expect(out.map((x) => x.title)).toEqual(['Call of the Night, Vol. 1', 'Night Call', 'Night Shift']);
-    expect(out[0]).toMatchObject({ source: 'google', cover_url: 'https://ol/cover.jpg' });
+    expect(out[0]).toMatchObject({ source: 'openlibrary', publisher: 'VIZ Media', cover_url: 'https://g/cover.jpg', language: 'English', popularity: 4 });
     expect(out.length).toBe(3);
+  });
+
+  it('among results with every typed word, the most logged books come first', () => {
+    const dune = r({ source: 'openlibrary', title: 'Dune', authors: ['Frank Herbert'], language: 'English', popularity: 4747, rank: 5, isbn13: '1' });
+    const paperback = r({ source: 'google', title: 'Dune', authors: ['Frank Herbert'], language: 'English', rank: 0, isbn13: '2' });
+    const messiah = r({ source: 'openlibrary', title: 'Dune Messiah', authors: ['Frank Herbert'], language: 'English', popularity: 958, rank: 1, isbn13: '3' });
+    const out = mergeResults('dune', [[paperback], [messiah, dune]]).map((x) => x.isbn13);
+    expect(out).toEqual(['1', '3', '2']);
+  });
+
+  it("counts Open Library's own title for the book, not just its edition's", () => {
+    const orwell = r({ source: 'openlibrary', title: 'Nineteen eighty-four', workTitle: '1984', authors: ['George Orwell'], popularity: 9450, isbn13: '1' });
+    const guide = r({ source: 'openlibrary', title: '1984', authors: ['Spark Publishing'], popularity: 64, isbn13: '2' });
+    expect(mergeResults('1984', [[guide, orwell]])[0].isbn13).toBe('1');
+  });
+
+  it("a book whose \"author\" is its own title does not climb (the artist lift is for music)", () => {
+    const knockoff = r({ source: 'openlibrary', title: 'One Piece Coloring Book', authors: ['One Piece'], popularity: 33, isbn13: '1' });
+    const vol1 = r({ source: 'openlibrary', title: 'One Piece 1', authors: ['Eiichiro Oda'], popularity: 332, isbn13: '2' });
+    expect(creatorBonus('one piece', knockoff)).toBe(0);
+    expect(mergeResults('one piece', [[knockoff, vol1]])[0].isbn13).toBe('2');
+  });
+
+  it('a few more readers does not beat a better title; a missing word is never lifted', () => {
+    const exact = r({ title: 'Abroad in Japan', authors: ['Chris Broad'], language: 'English', popularity: 18, isbn13: '1' });
+    const longer = r({ title: 'Living Abroad in Japan', authors: ['Ruthy Kanagy'], language: 'English', popularity: 40, isbn13: '2' });
+    const partial = r({ title: 'Japan', language: 'English', popularity: 90000, isbn13: '3' });
+    expect(popularityStep('abroad in japan', exact)).toBe(popularityStep('abroad in japan', longer));
+    expect(popularityStep('abroad in japan', partial)).toBe(0);
+    expect(mergeResults('abroad in japan', [[partial, longer, exact]]).map((x) => x.isbn13)).toEqual(['1', '2', '3']);
   });
 });
 
