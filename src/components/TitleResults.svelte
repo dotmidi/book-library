@@ -7,13 +7,15 @@
   import { library } from '../lib/store/library.svelte';
   import { t } from '../lib/strings';
   import { emptyBook, type Book } from '../lib/types';
-  import type { TitleResult } from '../lib/lookup/findByTitle';
+  import { LANGUAGE_ORDER, type TitleResult } from '../lib/lookup/findByTitle';
   import type { SeriesResult } from '../lib/lookup/seriesResults';
   import { groupSeries, seriesKey } from '../lib/series';
   import { defaultCategory } from '../lib/categories';
   import { tick } from 'svelte';
 
   const KINDS = ['all', 'books', 'cds', 'vinyl'] as const;
+  const LANGUAGES = [...LANGUAGE_ORDER, 'Other'];
+  const languageLabel = (l: string) => (l === 'Other' ? t.otherLanguages : l || t.anyLanguage);
   let listEl = $state<HTMLUListElement>();
 
   // The button stays put while the next rows load (so the page doesn't jump to the search
@@ -58,10 +60,21 @@
       <button class="ghost small close" aria-label={t.closeResults} onclick={() => titleSearch.close()}>✕</button>
     </div>
 
-    <div class="kinds" role="group" aria-label={t.searchKindsLabel}>
-      {#each KINDS as k}
-        <button aria-pressed={titleSearch.kind === k} class:active={titleSearch.kind === k} onclick={() => titleSearch.setKind(k)}>{t.searchKinds[k]}</button>
-      {/each}
+    <div class="filters">
+      <div class="kinds" role="group" aria-label={t.searchKindsLabel}>
+        {#each KINDS as k}
+          <button aria-pressed={titleSearch.kind === k} class:active={titleSearch.kind === k} onclick={() => titleSearch.setKind(k)}>{t.searchKinds[k]}</button>
+        {/each}
+      </div>
+      <!-- A globe (any language) or the chosen one on a pill, with the phone's own picker (an invisible select) on top. -->
+      <span class="langpick" class:on={!!titleSearch.language}>
+        {#if titleSearch.language}{titleSearch.language}{:else}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none" /></svg>{/if}
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+        <select aria-label={t.searchLanguage} value={titleSearch.language} onchange={(e) => titleSearch.setLanguage(e.currentTarget.value)}>
+          <option value="">{t.anyLanguage}</option>
+          {#each LANGUAGES as l}<option value={l}>{languageLabel(l)}</option>{/each}
+        </select>
+      </span>
     </div>
 
     <ul class="list" bind:this={listEl}>
@@ -160,10 +173,47 @@
     background: var(--ok-soft);
     color: var(--ok);
   }
+  /* One line, always: the kinds on the left, the language at the right edge of the results. */
+  .filters {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: var(--s3);
+  }
+  .langpick {
+    margin-left: auto;
+    flex-shrink: 0;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    min-height: 42px;
+    padding: 0 clamp(0.6rem, 2.4vw, 0.85rem);
+    border-radius: 22px;
+    background: var(--surface-2);
+    font-size: 0.92rem;
+    white-space: nowrap;
+  }
+  .langpick.on {
+    color: var(--primary);
+    font-weight: 600;
+  }
+  .langpick select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .langpick:has(select:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
   .kinds {
     display: inline-flex;
-    flex-wrap: wrap;
-    margin-bottom: var(--s3);
+    flex-shrink: 0;
     background: var(--surface-2);
     border-radius: 22px;
     padding: 3px;
@@ -172,7 +222,8 @@
     border: 0;
     background: transparent;
     min-height: 36px;
-    padding: 0.25rem 1rem;
+    /* Narrower on small phones, so the language pill still fits beside them. */
+    padding: 0.25rem clamp(0.45rem, 2.2vw, 1rem);
     font-size: 0.92rem;
   }
   .kinds button.active {

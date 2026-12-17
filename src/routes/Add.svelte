@@ -218,12 +218,14 @@
   .isbn-form p {
     margin: 0.35rem 0 0;
   }
+  /* Its own line under the message, starting where the message starts. */
   .linkbtn {
+    display: block;
     border: 0;
     background: none;
     padding: 0;
     min-height: 0;
-    margin-left: 0.35rem;
+    margin: 0.35rem 0 0;
     color: var(--primary);
     font-weight: 600;
     font-size: inherit;

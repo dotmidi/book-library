@@ -4,11 +4,13 @@
  * Asks Open Library and Google Books (books) and MusicBrainz and Discogs (music) at
  * the same time, ten results each, and merges them. Open Library leads: it knows how
  * many people logged a book, so among results that contain everything typed the most
- * read books come first. Google Books fills in what Open Library is missing.
+ * read books come first, English ones before other languages (LANGUAGE_ORDER).
+ * Google Books fills in what Open Library is missing.
  */
 import { config } from '../config';
 import { isValidIsbn10, isValidIsbn13, isbn10to13 } from '../isbn';
-import { languageName } from '../languages';
+import { languageCode, languageName } from '../languages';
+import { guessLanguage } from '../isbnRegion';
 import { fold } from '../search';
 import { coverUrlFromId } from './openlibrary';
 import { limits } from './limits';
@@ -86,8 +88,10 @@ export function mapGoogle(items: GBItem[] | undefined, offset = 0): TitleResult[
   });
 }
 
-async function searchGoogle(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
+async function searchGoogle(query: string, page: number, signal?: AbortSignal, language = ''): Promise<TitleResult[]> {
   const p = new URLSearchParams({ q: query, maxResults: String(PAGE_SIZE), startIndex: String(page * PAGE_SIZE), printType: 'books' });
+  const code = languageCode(language);
+  if (code) p.set('langRestrict', code);
   if (config.booksApiKey) p.set('key', config.booksApiKey);
   // No retries: a search is a single tap, and the other searches still answer. A used-up day skips Google.
   const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${p}`, {}, signal, 0).catch((e: Error) => {
@@ -163,8 +167,11 @@ export function mapOpenLibrary(docs: OLDoc[] | undefined, offset = 0): TitleResu
 
 const OL_FIELDS = 'key,title,subtitle,author_name,first_publish_year,cover_i,readinglog_count,series_key,series_name,series_position,editions,editions.key,editions.title,editions.isbn,editions.language,editions.publish_date,editions.publisher,editions.cover_i';
 
-async function searchOpenLibrary(query: string, page: number, signal?: AbortSignal): Promise<TitleResult[]> {
+async function searchOpenLibrary(query: string, page: number, signal?: AbortSignal, language = ''): Promise<TitleResult[]> {
   const p = new URLSearchParams({ q: query, limit: String(PAGE_SIZE), offset: String(page * PAGE_SIZE), fields: OL_FIELDS });
+  // Picks each book's edition in that language where there is one.
+  const code = languageCode(language);
+  if (code) p.set('lang', code);
   const res = await limits.openLibrary.fetch(`https://openlibrary.org/search.json?${p}`, {}, signal);
   if (!res.ok) return [];
   return mapOpenLibrary(((await res.json()) as { docs?: OLDoc[] }).docs, page * PAGE_SIZE);
@@ -265,16 +272,26 @@ export function popularityStep(query: string, r: Pick<TitleResult, 'title' | 'su
   return 1 + Math.floor(Math.log10((r.popularity ?? 0) + 1));
 }
 
+/** The languages the app's readers use most, in order; the rest come after. */
+export const LANGUAGE_ORDER = ['English', 'Turkish', 'Japanese', 'Dutch'];
+
 /**
- * English first: a book in English gets a boost, one that doesn't say its language half of it.
- * The boost never lifts a poor match over a good one (an exact title in Portuguese still beats
- * half a match in English); among equally good matches English wins. CDs are never boosted or
- * held back: a Japanese album is what you'd buy.
+ * Where a result's language puts it: 0 for English, then Turkish, Japanese, Dutch; then a
+ * book that doesn't say; then every other language. CDs and records count as first: a
+ * Japanese album is what you'd buy.
  */
-export function languageBoost(r: Pick<TitleResult, 'language' | 'barcode' | 'source'>, preferred = 'English'): number {
-  if (r.barcode || isMusic(r)) return 0.15;
-  if (!r.language) return 0.07;
-  return r.language === preferred ? 0.15 : 0;
+export function languageRank(r: Pick<TitleResult, 'language' | 'barcode' | 'source'>): number {
+  if (r.barcode || isMusic(r)) return 0;
+  const i = LANGUAGE_ORDER.indexOf(r.language);
+  if (i >= 0) return i;
+  return r.language ? LANGUAGE_ORDER.length + 1 : LANGUAGE_ORDER.length;
+}
+
+/** The language filter: '' any, one of LANGUAGE_ORDER, or 'Other'. A result that doesn't say its language never matches. */
+export function inLanguage(r: Pick<TitleResult, 'language'>, language: string): boolean {
+  if (!language) return true;
+  if (!r.language) return false;
+  return language === 'Other' ? !LANGUAGE_ORDER.includes(r.language) : r.language === language;
 }
 
 /**
@@ -302,9 +319,10 @@ function fillGaps(lead: TitleResult, other: TitleResult): TitleResult {
 
 /**
  * One list, duplicates dropped (same ISBN or barcode: Open Library's copy leads, the other
- * fills its gaps). Order: typing a creator's exact name lifts their work; then results with
- * every typed word, most logged first (popularityStep); then how well the words match, with
- * English first among equal matches; books before CDs; then each source's own order.
+ * fills its gaps), a missing language guessed from the ISBN. Order: typing a creator's exact
+ * name lifts their work; then results with every typed word before the rest; then by language
+ * (languageRank); then most logged first (popularityStep); then how well the words match;
+ * books before CDs; then each source's own order.
  */
 export function mergeResults(query: string, lists: TitleResult[][]): TitleResult[] {
   const order = { openlibrary: 0, google: 1, musicbrainz: 2, discogs: 3 };
@@ -316,8 +334,12 @@ export function mergeResults(query: string, lists: TitleResult[][]): TitleResult
     else byKey.set(r.key, order[r.source] < order[prev.source] ? fillGaps(r, prev) : fillGaps(prev, r));
   }
   return [...byKey.values()]
-    .map((r) => ({ r, c: creatorBonus(query, r), p: popularityStep(query, r), s: matchScore(query, r) + languageBoost(r) }))
-    .sort((a, b) => b.c - a.c || b.p - a.p || b.s - a.s || Number(!!a.r.barcode) - Number(!!b.r.barcode) || a.r.rank - b.r.rank || order[a.r.source] - order[b.r.source])
+    .map((r) => (r.language || !r.isbn13 ? r : { ...r, language: guessLanguage(r.isbn13) }))
+    .map((r) => {
+      const p = popularityStep(query, r);
+      return { r, c: creatorBonus(query, r), all: Number(p > 0), l: languageRank(r), p, s: matchScore(query, r) };
+    })
+    .sort((a, b) => b.c - a.c || b.all - a.all || a.l - b.l || b.p - a.p || b.s - a.s || Number(!!a.r.barcode) - Number(!!b.r.barcode) || a.r.rank - b.r.rank || order[a.r.source] - order[b.r.source])
     .map((x) => x.r);
 }
 
@@ -353,23 +375,23 @@ export function ofKind(r: Pick<TitleResult, 'category' | 'barcode' | 'source'>, 
 
 /**
  * One page of results: only the sources that can have that kind (books: Google Books and
- * Open Library; CDs and records: MusicBrainz and Discogs), then quoted text and the kind checked on each.
- * `more` says whether the sources had a full page, so there may be more after this one.
+ * Open Library; CDs and records: MusicBrainz and Discogs), then quoted text, the kind and the
+ * language checked on each. `more` says whether the sources had a full page, so there may be more.
  */
-export async function searchTitles(query: string, page = 0, signal?: AbortSignal, kind: SearchKind = 'all'): Promise<{ results: TitleResult[]; more: boolean }> {
+export async function searchTitles(query: string, page = 0, signal?: AbortSignal, kind: SearchKind = 'all', language = ''): Promise<{ results: TitleResult[]; more: boolean }> {
   const q = straightQuotes(query.trim());
   if (!q) return { results: [], more: false };
   const books = kind === 'all' || kind === 'books';
   const music = kind !== 'books';
   const format = kind === 'cds' ? MB_CD : kind === 'vinyl' ? MB_VINYL : '';
   const lists = await Promise.all([
-    books ? searchGoogle(q, page, signal).catch(() => []) : [],
-    books ? searchOpenLibrary(q, page, signal).catch(() => []) : [],
+    books ? searchGoogle(q, page, signal, language).catch(() => []) : [],
+    books ? searchOpenLibrary(q, page, signal, language).catch(() => []) : [],
     music ? searchMusicBrainz(q, page, signal, format).catch(() => []) : [],
     music ? searchDiscogs(q, page, PAGE_SIZE, signal, kind === 'cds' ? 'CD' : kind === 'vinyl' ? 'Vinyl' : '').catch(() => []) : [],
   ]);
   const phrases = quotedPhrases(q);
-  const results = mergeResults(q, lists).filter((r) => ofKind(r, kind) && containsPhrases(r, phrases));
+  const results = mergeResults(q, lists).filter((r) => ofKind(r, kind) && inLanguage(r, language) && containsPhrases(r, phrases));
   // Each source returns up to PAGE_SIZE; a full page from any of them means there may be more.
   return { results, more: lists.some((l) => l.length >= PAGE_SIZE) };
 }

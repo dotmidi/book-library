@@ -12,6 +12,8 @@ class TitleSearch {
   query = $state('');
   /** Everything, or only books, CDs or records (kept for the next search). */
   kind = $state<SearchKind>('all');
+  /** Only results in this language ('' any, 'Other' for the rest); kept for the next search. */
+  language = $state('');
   /** Everything fetched so far, best first; grouped by series, `results` shows the first `shown` rows. */
   private all = $state<TitleResult[]>([]);
   private shown = $state(PAGE_SIZE);
@@ -54,6 +56,13 @@ class TitleSearch {
     if (this.open && this.query) await this.search(this.query);
   }
 
+  /** Only one language: the same words searched again. */
+  async setLanguage(language: string) {
+    if (language === this.language) return;
+    this.language = language;
+    if (this.open && this.query) await this.search(this.query);
+  }
+
   /** Ten more: from what's fetched already, fetching the next page when that runs short. */
   async more() {
     if (this.busy || !this.hasMore) return;
@@ -63,7 +72,7 @@ class TitleSearch {
 
   /** A filter or quoted words are on, so a page can come back nearly empty. */
   private get narrowed() {
-    return this.kind !== 'all' || quotedPhrases(this.query).length > 0;
+    return this.kind !== 'all' || !!this.language || quotedPhrases(this.query).length > 0;
   }
 
   /** Fetch further pages (up to `pages`) while fewer rows than wanted are found. */
@@ -78,7 +87,7 @@ class TitleSearch {
     this.controller = controller;
     this.busy = true;
     try {
-      const { results: got, more } = await searchTitles(this.query, page, controller.signal, this.kind);
+      const { results: got, more } = await searchTitles(this.query, page, controller.signal, this.kind, this.language);
       if (controller.signal.aborted) return;
       const seen = new Set(this.all.map((r) => r.key));
       this.all = [...this.all, ...got.filter((r) => !seen.has(r.key))];

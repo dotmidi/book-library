@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, mergeResults, ofKind, popularityStep, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
+import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, inLanguage, mergeResults, ofKind, popularityStep, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
 
 const r = (over: Partial<TitleResult>): TitleResult => ({
   key: over.isbn13 || over.barcode || Math.random().toString(),
@@ -69,17 +69,34 @@ describe('merging', () => {
     expect(matchScore('結束バンド', r({ title: '結束バンド' }))).toBe(1);
   });
 
-  it('puts English books first among good matches, without lifting poor matches', () => {
+  it('English first, then Turkish, Japanese, Dutch, books that don\'t say, the rest; a missing word is never lifted', () => {
     const pt = r({ title: '1984', language: 'Portuguese', authors: ['George Orwell'], isbn13: '1' });
     const en = r({ title: '1984', language: 'English', authors: ['George Orwell'], isbn13: '2', rank: 3 });
     const unknown = r({ title: '1984', language: '', isbn13: '3', rank: 1 });
     const cd = r({ source: 'musicbrainz', title: '1984', language: 'Italian', barcode: '8033954530000', rank: 0 });
     const halfEnglish = r({ title: 'Orwell: a life after 1984', language: 'English', isbn13: '4' });
-    const out = mergeResults('1984', [[pt, en, unknown, halfEnglish], [cd]]).map((x) => x.key);
-    expect(out.indexOf('2')).toBeLessThan(out.indexOf('3'));
-    expect(out.indexOf('3')).toBeLessThan(out.indexOf('1'));
-    expect(out.indexOf('2')).toBeLessThan(out.indexOf('8033954530000')); // equal match: the book before the CD
-    expect(out.indexOf('1')).toBeLessThan(out.indexOf('4')); // an exact title in Portuguese beats a poor English match
+    const tr = r({ title: '1984', language: 'Turkish', isbn13: '5' });
+    const nl = r({ title: '1984', language: 'Dutch', isbn13: '6' });
+    const ja = r({ title: '1984', language: 'Japanese', isbn13: '7' });
+    const missing = r({ title: 'Animal Farm', language: 'English', authors: ['George Orwell'], isbn13: '8', popularity: 9000 });
+    const out = mergeResults('1984', [[pt, en, unknown, halfEnglish, tr, nl, ja, missing], [cd]]).map((x) => x.key);
+    expect(out).toEqual(['2', '8033954530000', '4', '5', '7', '6', '3', '1', '8']);
+  });
+
+  it('guesses a missing language from the ISBN', () => {
+    const spanish = r({ title: 'Call of the Night 01', isbn13: '9788419383587' });
+    const english = r({ title: 'Call of the Night, Vol. 1', isbn13: '9781974720514' });
+    const out = mergeResults('call of the night', [[spanish, english]]);
+    expect(out.map((x) => x.language)).toEqual(['English', 'Spanish']);
+  });
+
+  it('the language filter keeps only that language; Other is everything else; unknown never matches', () => {
+    expect(inLanguage(r({ language: 'Turkish' }), 'Turkish')).toBe(true);
+    expect(inLanguage(r({ language: 'English' }), 'Turkish')).toBe(false);
+    expect(inLanguage(r({ language: 'Spanish' }), 'Other')).toBe(true);
+    expect(inLanguage(r({ language: 'Dutch' }), 'Other')).toBe(false);
+    expect(inLanguage(r({ language: '' }), 'English')).toBe(false);
+    expect(inLanguage(r({ language: '' }), '')).toBe(true);
   });
 
   it("drops duplicates (Open Library's copy leads, Google's fills its gaps), best match first", () => {
