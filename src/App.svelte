@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { router } from './lib/router.svelte';
+  import { listOf, router } from './lib/router.svelte';
   import { library } from './lib/store/library.svelte';
   import { toast } from './lib/toast.svelte';
   import { titleSearch } from './lib/scan/titleSearch.svelte';
@@ -46,7 +46,9 @@
   // heading, unless the page focused something itself (like the Add field).
   let mainEl = $state<HTMLElement>();
   function syncTitle() {
-    const h = (mainEl ?? document).querySelector('h1')?.textContent?.trim();
+    // A book open in the panel names the tab, like its own page does.
+    const root = mainEl ?? document;
+    const h = (root.querySelector('[data-title]') ?? root.querySelector('h1'))?.textContent?.trim();
     document.title = h && h !== t.appName ? `${h} – ${t.appName}` : t.appName;
   }
   $effect(() => {
@@ -59,7 +61,8 @@
   let lastRoute = untrack(() => route);
   let sawWelcome = false;
   $effect(() => {
-    const changedPage = route !== lastRoute;
+    // Opening or closing the book panel isn't another page: the Library moves the focus itself.
+    const changedPage = route !== lastRoute && !(listOf(route) && listOf(route) === listOf(lastRoute));
     lastRoute = route;
     if (library.phase === 'welcome') sawWelcome = true;
     const signedIn = library.phase === 'ready' && sawWelcome;
@@ -69,7 +72,7 @@
       if (!changedPage && !signedIn) return;
       const active = document.activeElement;
       if (active && active !== document.body && mainEl?.contains(active)) return;
-      const h = mainEl?.querySelector('h1');
+      const h = mainEl?.querySelector<HTMLElement>('[data-title]') ?? mainEl?.querySelector('h1');
       if (!h) return;
       h.tabIndex = -1;
       h.focus({ preventScroll: true });
@@ -113,11 +116,11 @@
     </nav>
   </header>
 
-  <StatusBanner />
+  <StatusBanner roomy={listOf(route) !== ''} />
 
   <main bind:this={mainEl}>
-    {#if route.name === 'library'}
-      <LibraryPage />
+    {#if listOf(route) === '#/'}
+      <LibraryPage openId={route.params.id ?? ''} />
     {:else if route.name === 'add'}
       <Add />
     {:else if route.name === 'series'}
@@ -140,10 +143,8 @@
       <WhatsNew />
     {:else if route.name === 'friends'}
       <Friends />
-    {:else if route.name === 'friend'}
-      {#key route.params.code}<FriendLibrary code={route.params.code} />{/key}
-    {:else if route.name === 'friendBook'}
-      {#key route.params.id}<FriendLibrary code={route.params.code} bookId={route.params.id} />{/key}
+    {:else if route.name === 'friend' || route.name === 'friendBook'}
+      {#key route.params.code}<FriendLibrary code={route.params.code} bookId={route.params.id ?? ''} />{/key}
     {:else}
       <div class="page"><p>{t.bookNotFound}</p><a class="button" href="#/">{t.backToLibrary}</a></div>
     {/if}

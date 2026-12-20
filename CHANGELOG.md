@@ -8,6 +8,10 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.19.0 — 2026-12-20
+- On wide screens, shelves and filters sit in a sidebar next to the covers
+- Books open beside the covers there, or as a full page
+
 ## 1.18.1 — 2026-12-20
 - Switching editions no longer keeps the old page count
 

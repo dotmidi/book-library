@@ -16,7 +16,9 @@
   import { findSummary, isForeign, translateLink } from '../lib/lookup/summary';
   import { isMusic } from '../lib/categories';
   import { t } from '../lib/strings';
-  import { go } from '../lib/router.svelte';
+  import { go, router } from '../lib/router.svelte';
+  import { roomy } from '../lib/layout.svelte';
+  import { isMoveKey } from '../lib/keys';
   import { toast } from '../lib/toast.svelte';
   import { displayTitle } from '../lib/search';
   import { formatIsbn13 } from '../lib/isbn';
@@ -36,6 +38,7 @@
     previewLooking = false,
     previewOut = '',
     onwishlist,
+    pane = false,
   }: {
     id?: string;
     friendBook?: Book;
@@ -49,11 +52,21 @@
     /** Its English release date, when known and still to come. */
     previewOut?: string;
     onwishlist?: () => void;
+    /** Wide screens: shown in the panel beside the covers instead of as its own page. */
+    pane?: boolean;
   } = $props();
   const readonly = $derived(Boolean(friendBook));
   /** Your own book from the library: everything can be changed. */
   const own = $derived(!readonly && !preview);
   const book = $derived(friendBook ?? preview ?? library.get(id));
+  /** Opened as a full page from the panel; its links to other books stay full pages. */
+  const full = $derived(!pane && !preview && roomy.current && router.route.query.has('full'));
+  const hrefOf = (b: Book) => (readonly ? `#/friends/${friendCode}/book/${b.id}` : `#/book/${b.id}`);
+  const bookHref = (b: Book) => hrefOf(b) + (full ? '?full' : '');
+  function leaveFull(e: Event) {
+    e.preventDefault();
+    if (book) go(hrefOf(book).slice(1), { replace: true });
+  }
   /** The open name form: lending the book out, or noting who you borrowed it from. */
   let nameForm = $state<'' | 'lend' | 'borrow'>('');
   let personName = $state('');
@@ -68,9 +81,16 @@
   /** True while a summary is being looked up (shown after a moment, so a quick "none" doesn't flash). */
   let findingSummary = $state(false);
 
+  /** In the panel, online lookups wait until you stop on a book (the arrow keys can pass many). */
+  let settled = $state(untrack(() => !pane));
+  $effect(() => {
+    const timer = setTimeout(() => (settled = true), 500);
+    return () => clearTimeout(timer);
+  });
+
   // No summary yet: look one up and save it in the sheet (your own books only).
   $effect(() => {
-    if (!book || !own || book.summary || !book.isbn13 || isMusic(book)) return;
+    if (!settled || !book || !own || book.summary || !book.isbn13 || isMusic(book)) return;
     const id = book.id;
     let cancelled = false;
     const timer = setTimeout(() => (findingSummary = true), 300);
@@ -197,18 +217,36 @@
   );
 </script>
 
-<div class="page narrow">
+<svelte:window onkeydown={(e) => full && e.key === 'Escape' && isMoveKey(e) && leaveFull(e)} />
+
+<div class={pane ? 'pane' : 'page narrow'}>
+  {#if pane}
+    <div class="corner">
+      {#if book}
+        <a class="button" href="{hrefOf(book)}?full" aria-label={t.fullPage} title={t.fullPage}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+        </a>
+      {/if}
+      <a class="button" href={backHref} aria-label={t.close} title={t.close}>✕</a>
+    </div>
+  {/if}
   {#if !book}
     <p>{t.bookNotFound}</p>
     <a class="button" href={backHref}>{backLabel}</a>
   {:else}
-    <a class="backlink" href={backHref}>‹ {backLabel}</a>
+    {#if !pane}<a class="backlink" href={backHref}>‹ {backLabel}</a>{/if}
+    {#if full}
+      <a class="button shrink" href={hrefOf(book)} onclick={leaveFull} aria-label={t.besideLibrary} title={t.besideLibrary}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+      </a>
+    {/if}
 
     <!-- Cover left, everything about the book beside it (also on phones). -->
     <div class="hero">
       <div class="coverbox"><Cover {book} size="lg" /></div>
       <div class="htext">
-        <h1 lang={book.title ? langAttr(book.language) : undefined}>{displayTitle(book, t.untitled)}</h1>
+        <!-- Beside the covers it's a part of the Library page, whose heading is the h1. -->
+        <svelte:element this={pane ? 'h2' : 'h1'} class="title" data-title tabindex={pane ? -1 : undefined} lang={book.title ? langAttr(book.language) : undefined}>{displayTitle(book, t.untitled)}</svelte:element>
         {#if book.title_en && book.title_en !== book.title}<p class="translated">{book.title_en}</p>{/if}
         {#if book.subtitle}<p class="subtitle">{book.subtitle}</p>{/if}
         {#if book.authors.length}<p class="muted byline">{book.authors.join(', ')}</p>{/if}
@@ -231,7 +269,7 @@
         {:else if !readonly}
           <div class="row actions">
             {#if onWishlist(book)}<button class="primary" onclick={() => library.update(book.id, BOUGHT)}>{t.boughtIt}</button>{/if}
-            <a class="button" class:primary={!onWishlist(book)} href="#/book/{book.id}/edit">{t.edit}</a>
+            <a class="button" class:primary={!onWishlist(book)} href="#/book/{book.id}/edit{full ? '?full' : ''}">{t.edit}</a>
             <ShopMenu links={shopLinks(book)} />
             {#if book.isbn13 && (book.needs_details || !book.title || !book.cover_url || !book.authors.length)}
               <button onclick={retry} disabled={looking} aria-busy={looking}>{#if looking}<Dots text={t.lookingUp} />{:else}{t.retryLookup}{/if}</button>
@@ -435,13 +473,15 @@
       {/if}
 
       <ul class="list folds">
+        {#if settled}
         <SeriesShelf
           {book}
           books={readonly ? friendBooks : library.books}
           {readonly}
-          bookHref={(b) => (readonly ? `#/friends/${friendCode}/book/${b.id}` : `#/book/${b.id}`)}
+          {bookHref}
         />
-        {#if own && !isMusic(book)}<EditionsShelf {book} books={library.books} />{/if}
+        {#if own && !isMusic(book)}<EditionsShelf {book} books={library.books} {bookHref} />{/if}
+        {/if}
       </ul>
       </section>
 
@@ -568,10 +608,45 @@
     min-width: 0;
     flex: 1;
   }
-  h1 {
+  .title {
     overflow-wrap: anywhere;
     font-size: clamp(1.25rem, 4.5vw, 1.6rem);
     margin-bottom: var(--s1);
+  }
+  /* The panel beside the covers: a narrow column with its buttons always in the corner. */
+  .pane .title {
+    margin-top: 0;
+    padding-right: 5rem;
+    font-size: 1.3rem;
+  }
+  .pane .title:focus {
+    outline: none;
+  }
+  .pane .coverbox {
+    width: 160px;
+  }
+  /* Two and two: three on a line would leave the fourth alone. */
+  .pane .seg {
+    grid-template-columns: 1fr 1fr;
+  }
+  .corner {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    gap: var(--s1);
+    width: fit-content;
+    margin: 0 0 -36px auto;
+  }
+  .corner .button,
+  .shrink {
+    width: 36px;
+    min-height: 36px;
+    padding: 0;
+  }
+  .shrink {
+    float: right;
+    margin-top: -6px;
   }
   .htext p {
     margin: 0 0 var(--s1);

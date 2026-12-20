@@ -1,10 +1,18 @@
 <script lang="ts">
   import LibraryView from '../components/LibraryView.svelte';
+  import BookView from './BookView.svelte';
   import { library } from '../lib/store/library.svelte';
   import { t } from '../lib/strings';
+
+  /** Wide screens: the book open in the panel beside the covers. */
+  let { openId = '' }: { openId?: string } = $props();
 </script>
 
-<LibraryView books={library.books} heading={t.libraryTitle} bookHref={(b) => `#/book/${b.id}`} />
+<LibraryView books={library.books} heading={t.libraryTitle} bookHref={(b) => `#/book/${b.id}`} {openId}>
+  {#snippet pane()}
+    {#key openId}<BookView pane id={openId} />{/key}
+  {/snippet}
+</LibraryView>
 
 <div class="refresh">
   <button class="small ghost" onclick={() => library.refresh()} disabled={library.refreshing}>

@@ -3,6 +3,7 @@
   import LibraryView from '../components/LibraryView.svelte';
   import BookView from './BookView.svelte';
   import { friends } from '../lib/friends/store.svelte';
+  import { listOf, router } from '../lib/router.svelte';
   import { t } from '../lib/strings';
 
   let { code, bookId = '' }: { code: string; bookId?: string } = $props();
@@ -35,9 +36,9 @@
       <p class="muted">{t.loadingFriendLibrary}</p>
     {/if}
   </div>
-{:else if bookId}
+{:else if bookId && !listOf(router.route)}
   {#if book}
-    <BookView friendBook={book} friendBooks={lib.books} friendCode={code} backHref="#/friends/{code}" backLabel={t.friendLibraryName(name)} />
+    {#key bookId}<BookView friendBook={book} friendBooks={lib.books} friendCode={code} backHref="#/friends/{code}" backLabel={t.friendLibraryName(name)} />{/key}
   {:else}
     <div class="page"><p>{t.bookNotFound}</p><a class="button" href="#/friends/{code}">{t.friendLibraryName(name)}</a></div>
   {/if}
@@ -46,7 +47,11 @@
     <a class="backlink" href="#/friends">‹ {t.friendsTitle}</a>
     <span class="muted small">{t.readOnly}</span>
   </div>
-  <LibraryView books={lib.books} readonly heading={t.friendLibraryName(name)} storagePrefix="fr-{code.slice(0, 8)}" bookHref={(b) => `#/friends/${code}/book/${b.id}`} />
+  <LibraryView books={lib.books} readonly heading={t.friendLibraryName(name)} storagePrefix="fr-{code.slice(0, 8)}" bookHref={(b) => `#/friends/${code}/book/${b.id}`} openId={bookId} closeHref="#/friends/{code}">
+    {#snippet pane()}
+      {#key bookId}<BookView pane friendBook={book} friendBooks={lib.books} friendCode={code} backHref="#/friends/{code}" backLabel={t.friendLibraryName(name)} />{/key}
+    {/snippet}
+  </LibraryView>
   <div class="refresh">
     <button class="small ghost" onclick={() => load(true)} disabled={loading}>{loading ? '…' : t.refresh}</button>
   </div>
@@ -63,6 +68,12 @@
     justify-content: space-between;
     align-items: center;
     padding-bottom: 0;
+  }
+  /* As wide as the library under it, which has its sidebar from here up. */
+  @media (min-width: 1100px) {
+    .page.top {
+      max-width: none;
+    }
   }
   .err {
     background: var(--danger-soft);

@@ -62,7 +62,11 @@
   class:block
   bind:this={wrap}
   onfocusout={(e) => !wrap?.contains(e.relatedTarget as Node) && disarm()}
-  onkeydown={(e) => e.key === 'Escape' && armed && disarm()}
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || !armed) return;
+    e.stopPropagation(); // only this: a book panel around it stays open
+    disarm();
+  }}
   role="presentation"
 >
   <button class={cls} class:armed {disabled} aria-label={armed ? confirmLabel : ariaLabel} onclick={click}>

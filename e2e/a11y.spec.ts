@@ -63,7 +63,9 @@ test('sign-in screen', async ({ page }) => {
   await expectNoViolations(page);
 });
 
-test('library: coming back from a book keeps your place', async ({ page }) => {
+test('library: coming back from a book keeps your place', async ({ page, isMobile }) => {
+  // Wide screens open the book beside the covers (its own test below).
+  if (!isMobile) await page.setViewportSize({ width: 1000, height: 720 });
   const many = Array.from({ length: 60 }, (_, i) => book({ id: `b${i}`, title: `Book ${i}`, authors: ['Someone'], category: 'Novel', date_added: '2026-11-20' }));
   await seed(page, many);
   const tile = page.locator('.grid a.tile').nth(30);
@@ -88,10 +90,34 @@ test('library: coming back from a book keeps your place', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
 });
 
+test('library: full page and back keeps your place', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'phones always open the full page');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page, Array.from({ length: 60 }, (_, i) => book({ id: `b${i}`, title: `Book ${i}`, authors: ['Someone'], category: 'Novel' })));
+  const tile = page.locator('.grid a.tile').nth(30);
+  await tile.scrollIntoViewIfNeeded();
+  await tile.click();
+  const panel = page.locator('.bookpane');
+  await expect(panel.locator('h2[data-title]')).toBeFocused();
+  const open = page.locator('.grid a.tile[aria-current]');
+  await expect(open).toBeInViewport();
+  const place = await page.evaluate(() => window.scrollY);
+  expect(place).toBeGreaterThan(200);
+  await panel.getByRole('link', { name: 'Full page' }).click();
+  await expect(panel).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeVisible();
+  await expect.poll(() => page.evaluate((y) => Math.abs(window.scrollY - y), place)).toBeLessThan(5);
+  await expect(open).toBeInViewport();
+});
+
 test.describe('with a library', () => {
   test.beforeEach(async ({ page }) => seed(page));
 
-  test('library: covers, filter panel, list, select', async ({ page }) => {
+  test('library: covers, filter panel, list, select', async ({ page, isMobile }) => {
+    // Wide screens have the sidebar instead of the panel (next test).
+    if (!isMobile) await page.setViewportSize({ width: 1000, height: 720 });
     await open(page, '#/');
     await expectNoViolations(page);
     await page.getByRole('button', { name: 'Filter' }).click();
@@ -113,6 +139,95 @@ test.describe('with a library', () => {
     await page.locator('label.lrow').first().click();
     await expect(page.getByRole('checkbox').first()).toBeChecked();
     await expectNoViolations(page);
+  });
+
+  test('library: sidebar on a wide screen', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'phones have the filter panel');
+    await open(page, '#/');
+    await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0);
+    // Every filter starts folded, and stays the way you left it.
+    const category = page.getByRole('button', { name: /^Category/ });
+    await expect(category).toHaveAttribute('aria-expanded', 'false');
+    await expectNoViolations(page);
+    await category.click();
+    const choices = page.getByRole('group', { name: 'Category' });
+    await choices.getByRole('button', { name: /^Manga/ }).click();
+    await choices.getByRole('button', { name: /^Novel/ }).click();
+    await expect(page.locator('.grid > li')).toHaveCount(2);
+    await expectNoViolations(page);
+    await category.click();
+    await expect(category.getByLabel('2 chosen')).toBeVisible();
+    await category.click();
+    await page.reload();
+    await expect(category).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator('.grid > li')).toHaveCount(2);
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(page.locator('.grid > li')).toHaveCount(5);
+    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await expectNoViolations(page);
+    await page.getByRole('button', { name: 'Select' }).click();
+    await page.locator('label.lrow').first().click();
+    await expect(page.getByRole('checkbox').first()).toBeChecked();
+    await expectNoViolations(page);
+  });
+
+  test('library: hiding the sidebar', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'phones have no sidebar');
+    await open(page, '#/');
+    await page.getByRole('button', { name: 'Hide sidebar' }).click();
+    const show = page.getByRole('button', { name: 'Show sidebar' });
+    await expect(show).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Filter', exact: true })).toBeVisible();
+    await expectNoViolations(page);
+    await page.reload();
+    await show.click();
+    await expect(page.getByRole('button', { name: 'Hide sidebar' })).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Filter', exact: true })).toHaveCount(0);
+  });
+
+  // 1280: the panel lies over the covers. 1600: the covers make room.
+  for (const width of [1280, 1600]) {
+    test(`library: a book beside the covers at ${width}px`, async ({ page, isMobile }) => {
+      test.skip(isMobile, 'phones open the book as a page');
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '#/');
+      const titles = await page.locator('.grid .ttitle').allInnerTexts();
+      const panel = page.locator('.bookpane');
+      const title = panel.locator('h2[data-title]');
+      await page.locator('.grid a.tile').first().click();
+      await expect(title).toHaveText(titles[0]);
+      await expect(title).toBeFocused();
+      await expect(page.locator('main h1')).toHaveText('Library');
+      await expectNoViolations(page);
+      // The arrows go through the books, but not while typing.
+      await page.keyboard.press('ArrowRight');
+      await expect(title).toHaveText(titles[1]);
+      await panel.getByRole('textbox', { name: 'Notes' }).press('ArrowRight');
+      await expect(title).toHaveText(titles[1]);
+      await title.focus();
+      await page.keyboard.press('ArrowLeft');
+      await expect(title).toHaveText(titles[0]);
+      // Esc closes an open menu first, then the panel.
+      await panel.getByRole('button', { name: 'Shop' }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('link', { name: 'Amazon.nl' })).toBeHidden();
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(panel).toHaveCount(0);
+      await expect(page.locator('.grid a.tile').first()).toBeFocused();
+    });
+  }
+
+  test('book page: full page on a wide screen, also after Edit', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'phones always open the full page');
+    await open(page, '#/book/novel?full');
+    await expect(page.locator('main h1')).toHaveText('The Hobbit');
+    await expectNoViolations(page);
+    await page.getByRole('link', { name: 'Edit', exact: true }).click();
+    await page.getByRole('button', { name: 'Cancel' }).first().click();
+    await expect(page.locator('main h1')).toHaveText('The Hobbit');
+    await page.getByRole('link', { name: 'Show beside the library' }).click();
+    await expect(page.locator('.bookpane').locator('h2[data-title]')).toHaveText('The Hobbit');
   });
 
   test('wishlist', async ({ page }) => {

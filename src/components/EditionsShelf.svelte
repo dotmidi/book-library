@@ -17,7 +17,7 @@
   import { t } from '../lib/strings';
   import { emptyBook, type Book } from '../lib/types';
 
-  let { book, books }: { book: Book; books: Book[] } = $props();
+  let { book, books, bookHref }: { book: Book; books: Book[]; bookHref: (b: Book) => string } = $props();
 
   /** How many show before "Show more". */
   const FIRST = 8;
@@ -117,7 +117,7 @@
             </li>
           {:else if it.kind === 'yours'}
             <li>
-              <a class="tile" href={`#/book/${it.b.id}`}>
+              <a class="tile" href={bookHref(it.b)}>
                 <span class="coverwrap"><Cover book={it.b} /><span class="tag" class:away={!inCollection(it.b) || borrowedNow(it.b)}>{tag(it.b)}</span></span>
                 {#if it.b.year}<span class="label">{it.b.year}</span>{/if}
                 {#if it.b.language}<span class="label">{it.b.language}</span>{/if}

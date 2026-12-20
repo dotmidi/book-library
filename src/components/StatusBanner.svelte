@@ -1,9 +1,12 @@
 <script lang="ts">
   import { library } from '../lib/store/library.svelte';
   import { t } from '../lib/strings';
+
+  /** Beside the Library's sidebar: as wide as the window, like the page under it. */
+  let { roomy = false }: { roomy?: boolean } = $props();
 </script>
 
-<div class="banners" aria-live="polite">
+<div class="banners" class:roomy aria-live="polite">
   {#if library.justCreated}
     <div class="banner ok">
       <span>{t.sheetCreated}</span>
@@ -49,6 +52,11 @@
     max-width: 980px;
     margin: 0 auto;
     padding: 0 16px;
+  }
+  @media (min-width: 1100px) {
+    .banners.roomy {
+      max-width: none;
+    }
   }
   .banner {
     display: flex;

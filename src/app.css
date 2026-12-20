@@ -162,6 +162,21 @@ button.small,
 button.wide {
   width: 100%;
 }
+/* Hides or shows the Library's sidebar: the same spot on screen either way. */
+button.sidetoggle {
+  flex-shrink: 0;
+  width: 36px;
+  min-height: 32px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+button.sidetoggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
 
 input,
 select,

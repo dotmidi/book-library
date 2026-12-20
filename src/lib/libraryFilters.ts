@@ -12,11 +12,20 @@ export const FILTER_KEYS: FilterKey[] = ['loc', 'cat', 'lang', 'author', 'tag', 
 export const NONE = '__none';
 export type Picks = Record<FilterKey, string[]>;
 
+/** One filter as the Library shows it: its name, its choices, and how each is written. */
+export interface FilterDef {
+  key: FilterKey;
+  label: string;
+  values: string[];
+  none?: string;
+  name: (v: string) => string;
+}
+
 export const noPicks = (): Picks => ({ loc: [], cat: [], lang: [], author: [], tag: [], status: [], group: [] });
 
 const eq = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-function matchesOne(b: Book, key: FilterKey, v: string): boolean {
+export function matchesOne(b: Book, key: FilterKey, v: string): boolean {
   switch (key) {
     case 'loc':
       return v === NONE ? !b.location : eq(b.location, v);

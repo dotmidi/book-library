@@ -3,13 +3,15 @@
   import BookForm from '../components/BookForm.svelte';
   import { library } from '../lib/store/library.svelte';
   import { parseIsbn } from '../lib/isbn';
-  import { go } from '../lib/router.svelte';
+  import { go, router } from '../lib/router.svelte';
   import { t } from '../lib/strings';
   import { toast } from '../lib/toast.svelte';
   import { emptyBook, type Book } from '../lib/types';
   import { scanSession } from '../lib/scan/session.svelte';
 
   let { id = '', isbn = '' }: { id?: string; isbn?: string } = $props();
+  /** Edited from the full page (wide screens): back to that, not to the panel. */
+  const full = router.route.query.has('full') ? '?full' : '';
 
   // The route is keyed on the id, so reading the props once is enough.
   const existing = untrack(() => (id ? library.get(id) : undefined));
@@ -56,12 +58,12 @@
       }
       const saved = await library.add(b);
       toast.show(t.saved);
-      go(`/book/${saved.id}`, { replace: true });
+      go(`/book/${saved.id}${full}`, { replace: true });
     }
   }
 
   function cancel() {
-    if (existing) go(`/book/${existing.id}`, { replace: true });
+    if (existing) go(`/book/${existing.id}${full}`, { replace: true });
     else go('/add');
   }
 </script>

@@ -8,7 +8,7 @@
   import { READ_STATUSES, readable, type ReadStatus } from '../lib/readStatus';
   import { WISH_GROUPS, type WishGroup } from '../lib/wishGroups';
 
-  let { ids, shelf, ondone }: { ids: string[]; shelf: 'owned' | 'wishlist'; ondone: () => void } = $props();
+  let { ids, shelf, ondone, sided = false, barred = false }: { ids: string[]; shelf: 'owned' | 'wishlist'; ondone: () => void; sided?: boolean; barred?: boolean } = $props();
 
   type Panel = '' | 'location' | 'category' | 'tag' | 'status' | 'wishgroup';
   let panel = $state<Panel>('');
@@ -62,7 +62,7 @@
   }
 </script>
 
-<div class="bulk" role="region" aria-label={t.bulkEdit}>
+<div class="bulk" class:sided class:barred role="region" aria-label={t.bulkEdit}>
   {#if panel === 'location'}
     <div class="panel">
       <label for="bulk-loc">{t.setLocationFor(ids.length)}</label>
@@ -161,6 +161,14 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
+  }
+  /* With the Library's sidebar: starts where the covers do (page edge + sidebar + gap). */
+  .bulk.barred {
+    padding-left: calc(16px + 232px + var(--s6));
+  }
+  .sided > .bar,
+  .sided > .panel {
+    margin-inline: 0;
   }
   .lbl {
     font-weight: 600;

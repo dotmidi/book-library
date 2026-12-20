@@ -1,9 +1,14 @@
 <script lang="ts">
+  import { tick, untrack, type Snippet } from 'svelte';
+  import { roomy } from '../lib/layout.svelte';
+  import { go } from '../lib/router.svelte';
+  import { isMoveKey } from '../lib/keys';
   import { langAttr } from '../lib/languages';
   import Cover from './Cover.svelte';
   import { warmCovers } from '../lib/coverCache';
   import { sharpCover } from '../lib/lookup/covers';
   import BulkBar from './BulkBar.svelte';
+  import LibrarySidebar from './LibrarySidebar.svelte';
   import { t } from '../lib/strings';
   import { displayTitle, matchesQuery, sortKeyAuthor, titleSortKey, uniqueSorted } from '../lib/search';
   import { todayIso, type Book } from '../lib/types';
@@ -13,7 +18,7 @@
   import { countKinds } from '../lib/categories';
   import { BADGE_STATUSES, READ_STATUSES, formatDay, readable, shownStatus } from '../lib/readStatus';
   import { library } from '../lib/store/library.svelte';
-  import { FILTER_KEYS, NONE, matchesPicks, noPicks, parseStored, type FilterKey, type Picks } from '../lib/libraryFilters';
+  import { FILTER_KEYS, NONE, matchesOne, matchesPicks, noPicks, parseStored, type FilterDef, type FilterKey, type Picks } from '../lib/libraryFilters';
   import { fold } from '../lib/search';
 
   let {
@@ -22,13 +27,30 @@
     bookHref,
     storagePrefix = 'bl',
     heading,
+    openId = '',
+    closeHref = '#/',
+    pane,
   }: {
     books: Book[];
     readonly?: boolean;
     bookHref: (b: Book) => string;
     storagePrefix?: string;
     heading: string;
+    /** Wide screens: the book open in the panel beside the covers, and where closing it goes. */
+    openId?: string;
+    closeHref?: string;
+    pane?: Snippet;
   } = $props();
+
+  /** One choice for every library, yours and friends'. */
+  const SIDE_KEY = 'bl.side';
+  function loadHidden() {
+    try {
+      return localStorage.getItem(SIDE_KEY) === 'hidden';
+    } catch {
+      return false;
+    }
+  }
 
   type Sort = 'recent' | 'title' | 'author' | 'year';
   type View = 'grid' | 'list';
@@ -58,6 +80,14 @@
   let view = $state<View>(load<View>('view', 'grid', true));
   // How many are shown (Show more), kept too, so coming back finds the book you opened.
   let limit = $state(Math.max(120, Number(load<string>('limit', '120')) || 120));
+
+  // Wide screens: the shelves and filters sit in a sidebar instead of above the covers.
+  const sided = $derived(roomy.current);
+  /** The sidebar can be hidden: the shelf buttons and Filter are then above the covers, like on a phone. */
+  let hidden = $state(loadHidden());
+  const barred = $derived(sided && !hidden);
+  const paned = $derived(sided && !!openId && !!pane);
+  const openBook = $derived(paned ? books.find((b) => b.id === openId) : undefined);
 
   // Select mode (bulk edit)
   let selecting = $state(false);
@@ -105,6 +135,20 @@
     justReturned = lent.length === 1;
     await library.update(b.id, { lent_to: '', lent_since: '' });
   }
+  /** The shelves there are: Lent out and Borrowed only while something is (or the one you're on). */
+  const shelves = $derived(
+    (<{ key: Shelf; label: string; count: number }[]>[
+      { key: 'owned', label: t.myBooks, count: owned.length },
+      { key: 'wishlist', label: t.wishlist, count: wished.length },
+      { key: 'lent', label: t.lentOut, count: lent.length },
+      { key: 'borrowed', label: t.borrowed, count: borrowed.length },
+    ]).filter((s) => s.key === 'owned' || s.key === 'wishlist' || s.count || s.key === shelf),
+  );
+  function goShelf(s: Shelf) {
+    shelf = s;
+    if (s === 'lent' || s === 'borrowed') stopSelecting();
+    else selected = {};
+  }
   const shelfBooks = $derived(shelf === 'wishlist' ? wished : owned);
   const locations = $derived(uniqueSorted(shelfBooks.map((b) => b.location)));
   const categories = $derived(uniqueSorted(shelfBooks.map((b) => b.category)));
@@ -123,13 +167,6 @@
   /** Long lists (authors): the first letter whose names are shown. */
   let letter = $state('');
 
-  interface FilterDef {
-    key: FilterKey;
-    label: string;
-    values: string[];
-    none?: string;
-    name: (v: string) => string;
-  }
   const plain = (v: string) => v;
   const filterDefs = $derived<FilterDef[]>(
     (<FilterDef[]>[
@@ -160,6 +197,22 @@
     if (!isLong(d)) return d.none ? [...d.values, NONE] : d.values;
     return letter ? d.values.filter((v) => firstLetter(v) === letter) : [];
   }
+
+  /** The sidebar's filters: only choices this shelf has books for (or that you've picked). */
+  const sideDefs = $derived.by(() => {
+    if (!barred || shelf === 'lent' || shelf === 'borrowed') return [];
+    const used = (key: FilterKey, v: string) => activePicks[key].includes(v) || shelfBooks.some((b) => matchesOne(b, key, v));
+    return filterDefs
+      .map((d) => ({ ...d, values: d.values.filter((v) => used(d.key, v)), none: d.none && used(d.key, NONE) ? d.none : undefined }))
+      .filter((d) => d.values.length);
+  });
+  /** Sidebar numbers: what's left after the search and the other filters, per filter. */
+  const pools = $derived(
+    Object.fromEntries(
+      sideDefs.map((d) => [d.key, shelfBooks.filter((b) => matchesQuery(b, query) && matchesPicks(b, { ...activePicks, [d.key]: [] }))]),
+    ) as Partial<Record<FilterKey, Book[]>>,
+  );
+  const countOf = (d: FilterDef, v: string) => (pools[d.key] ?? []).filter((b) => matchesOne(b, d.key, v)).length;
 
   /** Every value you've chosen, as removable chips under the search box. */
   const activeFilters = $derived(
@@ -211,42 +264,131 @@
     const all = filtered.every((b) => selected[b.id]);
     selected = all ? {} : Object.fromEntries(filtered.map((b) => [b.id, true as const]));
   }
+  function startSelecting() {
+    selecting = true;
+    if (paned) go(closeHref.slice(1));
+  }
+
+  /** Hide or show the sidebar, with the covers you're looking at staying where they are. */
+  function toggleSide() {
+    const items = scrollY > 0 ? [...(root?.querySelectorAll<HTMLElement>('[data-book]') ?? [])] : [];
+    const first = items.find((el) => el.getBoundingClientRect().top >= 56);
+    const top = first?.getBoundingClientRect().top ?? 0;
+    hidden = !hidden;
+    try {
+      localStorage.setItem(SIDE_KEY, hidden ? 'hidden' : '');
+    } catch {
+      /* ignore */
+    }
+    tick().then(() => {
+      if (first?.isConnected) window.scrollBy(0, first.getBoundingClientRect().top - top);
+      root?.querySelector<HTMLElement>('.sidetoggle')?.focus({ preventScroll: true });
+    });
+  }
+
+  // ---- The book panel ----
+  let root = $state<HTMLElement>();
+  let paneEl = $state<HTMLElement>();
+  /** Every book on this shelf in the order shown, for the arrow keys. */
+  const ordered = $derived(
+    shelf === 'lent' ? lent : shelf === 'borrowed' ? [...borrowed, ...givenBack] : shelf === 'wishlist' ? byWishGroup(filtered).flatMap((g) => g.books) : filtered,
+  );
+  const itemOf = (id: string) => root?.querySelector<HTMLElement>(`[data-book="${CSS.escape(id)}"]`);
+
+  // Opening or closing the panel changes how many covers fit on a row: hold the book you're on at the
+  // same height, so it doesn't jump away. Then focus the book's title, or on closing its cover.
+  let lastOpen = untrack(() => openId);
+  $effect.pre(() => {
+    const now = openId;
+    if (now === lastOpen) return;
+    const was = lastOpen;
+    lastOpen = now;
+    untrack(() => {
+      if (!sided) return;
+      const id = now || was;
+      const before = itemOf(id)?.getBoundingClientRect();
+      const inView = before && before.bottom > 0 && before.top < innerHeight;
+      tick().then(() => {
+        const item = itemOf(id);
+        if (item && inView && !(was && now)) window.scrollBy(0, item.getBoundingClientRect().top - before.top);
+        if (!now) {
+          item?.querySelector('a')?.focus({ preventScroll: true });
+          return;
+        }
+        const box = item?.getBoundingClientRect();
+        const top = 72; // under the bar at the top
+        if (box && box.top < top) window.scrollBy(0, box.top - top);
+        else if (box && box.bottom > innerHeight - 16) window.scrollBy(0, Math.min(box.bottom - innerHeight + 16, box.top - top));
+        if (paneEl) paneEl.scrollTop = 0;
+        paneEl?.querySelector<HTMLElement>('[data-title]')?.focus({ preventScroll: true });
+      });
+    });
+  });
+
+  /** Panel keys: Esc closes it, left and right go to the book before and after. */
+  function onkeydown(e: KeyboardEvent) {
+    if (!paned || !['Escape', 'ArrowLeft', 'ArrowRight'].includes(e.key) || !isMoveKey(e)) return;
+    e.preventDefault();
+    if (e.key === 'Escape') return go(closeHref.slice(1));
+    const at = ordered.findIndex((b) => b.id === openId);
+    const next = ordered[e.key === 'ArrowRight' ? at + 1 : at - 1];
+    if (!next) return;
+    const place = filtered.indexOf(next);
+    if (place >= limit) limit = place + 100;
+    // In place of this book, so the browser's Back leaves the panel instead of retracing every step.
+    go(bookHref(next).slice(1), { replace: true });
+  }
+
   function stopSelecting() {
     selecting = false;
     selected = {};
   }
 </script>
 
-<div class="page" class:with-bar={selecting}>
+<svelte:window {onkeydown} />
+
+<div class="page" class:sided class:barred class:paned class:with-bar={selecting} bind:this={root}>
+  {#if barred}
+    <LibrarySidebar
+      {shelves}
+      {shelf}
+      onshelf={goShelf}
+      defs={sideDefs}
+      picks={activePicks}
+      counts={countOf}
+      ontoggle={togglePick}
+      onhide={toggleSide}
+      {storagePrefix}
+    />
+  {/if}
+  <div class="lib">
   <div class="head">
-    <h1>{heading}</h1>
+    <div class="titles">
+      {#if sided && hidden}
+        <button class="sidetoggle" aria-label={t.showSidebar} title={t.showSidebar} onclick={toggleSide}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none" /></svg>
+        </button>
+      {/if}
+      <h1>{heading}</h1>
+    </div>
     {#if !readonly && books.length && shelf !== 'lent' && shelf !== 'borrowed'}
-      <button class="small selbtn" onclick={() => (selecting ? stopSelecting() : (selecting = true))}>{selecting ? t.done : t.select}</button>
+      <button class="small selbtn" onclick={() => (selecting ? stopSelecting() : startSelecting())}>{selecting ? t.done : t.select}</button>
     {/if}
   </div>
 
-  <div class="shelves" class:four={!!(lent.length || shelf === 'lent') && !!(borrowed.length || shelf === 'borrowed')} role="group" aria-label={t.shelvesLabel}>
-    <button aria-pressed={shelf === 'owned'} class:active={shelf === 'owned'} onclick={() => ((shelf = 'owned'), (selected = {}))}>
-      {t.myBooks} <span class="count">{owned.length}</span>
-    </button>
-    <button aria-pressed={shelf === 'wishlist'} class:active={shelf === 'wishlist'} onclick={() => ((shelf = 'wishlist'), (selected = {}))}>
-      {t.wishlist} <span class="count">{wished.length}</span>
-    </button>
-    {#if lent.length || shelf === 'lent'}
-      <button aria-pressed={shelf === 'lent'} class:active={shelf === 'lent'} onclick={() => ((shelf = 'lent'), (selected = {}), stopSelecting())}>
-        {t.lentOut} <span class="count">{lent.length}</span>
-      </button>
-    {/if}
-    {#if borrowed.length || shelf === 'borrowed'}
-      <button aria-pressed={shelf === 'borrowed'} class:active={shelf === 'borrowed'} onclick={() => ((shelf = 'borrowed'), (selected = {}), stopSelecting())}>
-        {t.borrowed} <span class="count">{borrowed.length}</span>
-      </button>
-    {/if}
-  </div>
+  {#if !barred}
+    <div class="shelves" class:four={shelves.length === 4} role="group" aria-label={t.shelvesLabel}>
+      {#each shelves as s (s.key)}
+        <button aria-pressed={shelf === s.key} class:active={shelf === s.key} onclick={() => goShelf(s.key)}>
+          {s.label} <span class="count">{s.count}</span>
+        </button>
+      {/each}
+    </div>
+  {/if}
 
   {#snippet personRow(b: Book, sub: string, action?: () => void)}
-    <li class="lentrow">
-      <a href={bookHref(b)} class="list-row lrow">
+    <li class="lentrow" data-book={b.id}>
+      <a href={bookHref(b)} class="list-row lrow" aria-current={paned && b.id === openId ? 'true' : undefined}>
         <Cover book={b} size="sm" />
         <span class="grow">
           <span class="ltitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
@@ -279,8 +421,8 @@
     {#if lent.length}
       <ul class="list lentlist">
         {#each lent as b (b.id)}
-          <li class="lentrow">
-            <a href={bookHref(b)} class="list-row lrow">
+          <li class="lentrow" data-book={b.id}>
+            <a href={bookHref(b)} class="list-row lrow" aria-current={paned && b.id === openId ? 'true' : undefined}>
               <Cover book={b} size="sm" />
               <span class="grow">
                 <span class="ltitle" lang={b.title ? langAttr(b.language) : undefined}>{displayTitle(b, t.untitled)}</span>
@@ -311,11 +453,13 @@
     <div class="toolbar">
       <label class="visually-hidden" for="{storagePrefix}-q">{t.searchPlaceholder}</label>
       <input id="{storagePrefix}-q" type="search" bind:value={query} placeholder={t.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
-      <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => ((panel = !panel), (openFilter = ''), (letter = ''))}>
-        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
-        {t.filter}
-        {#if activeCount}<span class="badge">{activeCount}</span>{/if}
-      </button>
+      {#if !barred}
+        <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => ((panel = !panel), (openFilter = ''), (letter = ''))}>
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
+          {t.filter}
+          {#if activeCount}<span class="badge">{activeCount}</span>{/if}
+        </button>
+      {/if}
       <!-- Sort: an arrows icon over the phone's own picker (an invisible select on top). -->
       <span class="tool icon sort" class:on={sort !== 'recent'}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
@@ -335,7 +479,7 @@
       </button>
     </div>
 
-    {#if panel}
+    {#if panel && !barred}
       <!-- One button per filter, side by side; the open one's choices show underneath. -->
       <div class="panel" id="{storagePrefix}-filters">
         <div class="fbar">
@@ -372,7 +516,7 @@
       </div>
     {/if}
 
-    {#if activeCount}
+    {#if activeCount && !barred}
       <div class="chosen">
         {#each activeFilters as f (f.key)}
           <button class="chip remove" aria-label={t.removeFilter(f.label)} onclick={f.clear}>{f.label} <span aria-hidden="true">✕</span></button>
@@ -383,6 +527,9 @@
 
     <p class="muted small count-line">
       {filtersOn ? t.shownOf(t.kindCount(countKinds(filtered)), shelfBooks.length) : t.kindCount(countKinds(shelfBooks))}
+      {#if barred && activeCount}
+        · <button class="linkbtn" onclick={clear}>{t.clearFilters}</button>
+      {/if}
       {#if selecting}
         · <button class="linkbtn" onclick={selectAllShown}>{filtered.every((b) => selected[b.id]) ? t.selectNone : t.selectAllShown}</button>
       {/if}
@@ -424,7 +571,7 @@
     {#if view === 'grid'}
       <ul class="grid">
         {#each list as b (b.id)}
-          <li>
+          <li data-book={b.id}>
             <!-- Same tile in both modes (no layout jump); in select mode it's a real tick box instead of a link. -->
             {#if selecting}
               <label class="tile" class:sel={selected[b.id]}>
@@ -433,7 +580,7 @@
                 {@render tileInner(b)}
               </label>
             {:else}
-              <a href={bookHref(b)} class="tile">{@render tileInner(b)}</a>
+              <a href={bookHref(b)} class="tile" aria-current={paned && b.id === openId ? 'true' : undefined}>{@render tileInner(b)}</a>
             {/if}
           </li>
         {/each}
@@ -441,7 +588,7 @@
     {:else}
       <ul class="list">
         {#each list as b (b.id)}
-          <li>
+          <li data-book={b.id}>
             {#if selecting}
               <label class="list-row lrow" class:sel={selected[b.id]}>
                 <input type="checkbox" class="visually-hidden" checked={!!selected[b.id]} onchange={() => toggle(b.id)} />
@@ -449,7 +596,7 @@
                 {@render rowInner(b)}
               </label>
             {:else}
-              <a href={bookHref(b)} class="list-row lrow">{@render rowInner(b)}</a>
+              <a href={bookHref(b)} class="list-row lrow" aria-current={paned && b.id === openId ? 'true' : undefined}>{@render rowInner(b)}</a>
             {/if}
           </li>
         {/each}
@@ -460,13 +607,106 @@
       <button class="wide more" onclick={() => (limit += 200)}>{t.showMore} ({filtered.length - limit})</button>
     {/if}
   {/if}
+  </div>
+  {#if paned}
+    <aside class="bookpane" bind:this={paneEl} aria-label={openBook ? displayTitle(openBook, t.untitled) : t.bookNotFound}>{@render pane?.()}</aside>
+  {/if}
 </div>
 
 {#if selecting}
-  <BulkBar ids={selectedIds} shelf={shelf === 'wishlist' ? 'wishlist' : 'owned'} ondone={stopSelecting} />
+  <BulkBar {sided} {barred} ids={selectedIds} shelf={shelf === 'wishlist' ? 'wishlist' : 'owned'} ondone={stopSelecting} />
 {/if}
 
 <style>
+  /* Sidebar on the left; the search row and the covers fill the rest. */
+  .sided {
+    --pane: clamp(480px, 27vw, 640px);
+    max-width: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s6);
+  }
+  .sided.barred {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  /* On a wide line the filter buttons keep their own size. */
+  .sided .fpill {
+    flex-grow: 0;
+  }
+  .titles {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    min-width: 0;
+  }
+  .lib {
+    min-width: 0;
+  }
+  .sided > .lib {
+    grid-area: 1 / 1;
+  }
+  .barred > .lib {
+    grid-area: 1 / 2;
+  }
+  /* The open book, scrolling by itself. On smaller screens it lies over the covers' right side;
+     with room for four covers beside it, the covers make room (sooner with the sidebar hidden). */
+  .bookpane {
+    --head: calc(3.5rem + var(--safe-top));
+    position: sticky;
+    top: var(--head);
+    z-index: 15;
+    grid-area: 1 / -2;
+    justify-self: end;
+    align-self: start;
+    width: calc(var(--pane) + 16px);
+    height: calc(100dvh - var(--head));
+    /* Below: free to hang past the covers' end, or the page's last bit would push it up under the bar. */
+    margin: -1rem -16px -20rem 0;
+    padding: 1rem 16px 2rem 20px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+    box-shadow: -8px 0 24px rgb(0 0 0 / 0.25);
+  }
+  @media (min-width: 1160px) {
+    .paned:not(.barred) {
+      grid-template-columns: minmax(0, 1fr) var(--pane);
+    }
+    .paned:not(.barred) > .bookpane {
+      box-shadow: none;
+    }
+  }
+  @media (min-width: 1420px) {
+    .sided.paned.barred {
+      grid-template-columns: 232px minmax(0, 1fr) var(--pane);
+    }
+    .barred > .bookpane {
+      box-shadow: none;
+    }
+  }
+  .tile[aria-current] {
+    outline: 3px solid var(--primary);
+    outline-offset: 4px;
+    border-radius: 8px;
+  }
+  .lrow[aria-current] {
+    background: var(--primary-soft);
+  }
+  /* List rows side by side when they fit, hairlines between them; the box cuts off the outer ones. */
+  .sided .list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr));
+  }
+  .sided .list > li {
+    min-width: 0;
+    border-top: 0;
+    box-shadow:
+      1px 0 0 var(--border),
+      0 1px 0 var(--border);
+  }
   /* Same gap as between sections elsewhere in the app. */
   .more {
     margin-top: var(--s5);
