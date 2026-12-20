@@ -356,6 +356,12 @@ export const t = {
     return `Out ${d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }) })}`;
   },
   seriesAddWishlist: 'Add to wishlist',
+  editions: 'Editions',
+  seriesOverview: 'Series overview',
+  moreAboutBook: 'More',
+  addEditionToWishlist: 'Add this edition to the wishlist',
+  useEdition: 'Use',
+  confirmUseEdition: 'Switch?',
   notOutYet: (language: string) => (language ? `Not out in ${language} yet, so details are missing.` : 'Not out yet, so details are missing.'),
   seriesAddWishlistFor: (what: string) => `Add ${what} to wishlist`,
   seriesAddAllMissing: 'Add all missing to wishlist',

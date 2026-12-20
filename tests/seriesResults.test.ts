@@ -23,6 +23,29 @@ const r = (over: Partial<TitleResult>): TitleResult => ({
 });
 
 describe('groupResults', () => {
+  it('shows a book once: other editions (same title and author) only lend an ISBN or cover', () => {
+    const items = groupResults([
+      r({ source: 'openlibrary', title: 'The Hobbit', authors: ['J.R.R. Tolkien'], language: 'English', isbn13: '9780618134700' }),
+      r({ title: 'The Hobbit', authors: ['Charles Dixon'], isbn13: '9780345445605' }),
+      r({ title: 'The Hobbit', authors: ['John Ronald Reuel Tolkien'], isbn13: '9780345296047', cover_url: 'g1' }),
+      r({ title: 'Children of Dune (Dune Chronicles, Book 3)', authors: ['Frank Herbert'] }),
+      r({ title: 'Children of Dune', authors: ['Frank Herbert'], isbn13: '9781440630514', cover_url: 'g2' }),
+      r({ title: 'The Hobbit', authors: [], isbn13: '' }),
+      r({ source: 'musicbrainz', title: 'Dune', authors: ['Dune'], barcode: '1' }),
+      r({ source: 'musicbrainz', title: 'Dune', authors: ['Dune'], barcode: '2' }),
+    ]);
+    const books = items.filter((x) => x.kind === 'book').map((x) => (x.kind === 'book' ? x.result : null)!);
+    expect(books.map((b) => [b.title, b.authors[0] ?? '', b.isbn13, b.cover_url])).toEqual([
+      ['The Hobbit', 'J.R.R. Tolkien', '9780618134700', 'g1'],
+      ['The Hobbit', 'Charles Dixon', '9780345445605', ''],
+      ['Children of Dune', 'Frank Herbert', '9781440630514', 'g2'],
+      ['The Hobbit', '', '', ''],
+      ['Dune', 'Dune', '', ''],
+      ['Dune', 'Dune', '', ''],
+    ]);
+  });
+
+
   it('one row per series per language, at its best volume\'s place', () => {
     const items = groupResults([
       r({ title: 'Horimiya, Vol. 3', language: 'English', authors: ['HERO'], cover_url: 'c3' }),

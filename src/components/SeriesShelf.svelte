@@ -25,6 +25,8 @@
   let facts = $state<SeriesFacts | null>(null);
   let loading = $state(false);
   let busy = $state(false);
+  /** Folded away by default, like Details and Editions: one row in the shared box. */
+  let open = $state(false);
   /** Open Library's series, for books without a volume number in the title. */
   let olSeries = $state<BookSeries | null>(null);
   const useOpenLibrary = $derived(!found && !!book.isbn13);
@@ -168,13 +170,17 @@
 </script>
 
 {#if visible}
-  <section class="series">
-    <div class="head">
-      <h2 class="group-title">{useOpenLibrary ? olSeries?.name : group?.name}</h2>
-      {#if candidate}
-        <span class="chip" class:done={candidate.status === 'FINISHED'}>{STATUS_LABEL[candidate.status] ?? candidate.status}</span>
-      {/if}
-    </div>
+  <li>
+    <button class="list-row" aria-expanded={open} aria-controls="bv-series-list" onclick={() => (open = !open)}>
+      <span class="grow">{t.seriesOverview}</span>
+      <span class="end">
+        {#if candidate}<span class="chip" class:done={candidate.status === 'FINISHED'}>{STATUS_LABEL[candidate.status] ?? candidate.status}</span>{/if}
+        <span class="chev" class:down={open}></span>
+      </span>
+    </button>
+  </li>
+  {#if open}
+  <li class="fold-body series" id="bv-series-list">
     <ul class="vols">
       {#each tiles as tile (tile.n)}
         <li class:missing={!tile.owned && !tile.wished} class:here={(tile.owned ?? tile.wished)?.id === book.id || (book.id === 'preview' && tile.title === book.title)}>
@@ -213,24 +219,15 @@
     </ul>
 
     {#if !readonly && missing.length > 1}
-      <button class="small" disabled={busy} onclick={addAllMissing}>{t.seriesAddAllMissing}</button>
+      <button class="small addall" disabled={busy} onclick={addAllMissing}>{t.seriesAddAllMissing}</button>
     {/if}
-  </section>
+  </li>
+  {/if}
 {/if}
 
 <style>
-  /* Same heading as the other groups on the book page. */
-  .head {
-    margin-bottom: var(--s2);
-    display: flex;
-    align-items: center;
-    gap: var(--s2);
-    flex-wrap: wrap;
-  }
-  /* No card under it: the title starts where the covers do. */
-  .head h2 {
-    margin: 0;
-    padding: 0;
+  .addall {
+    margin-top: var(--s3);
   }
   .chip.done {
     background: var(--ok-soft);
@@ -238,7 +235,7 @@
   }
   .vols {
     list-style: none;
-    margin: 0 0 0.75rem;
+    margin: 0;
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));

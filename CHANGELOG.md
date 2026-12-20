@@ -8,6 +8,11 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.18.0 — 2026-12-20
+- Title search shows each book once
+- Other editions of a book, to switch to or add to the wishlist
+- Details, series and editions folded away under More
+
 ## 1.17.0 — 2026-12-17
 - Title search shows English first, then Turkish, Japanese and Dutch
 - Language filter in title search

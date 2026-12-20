@@ -4,6 +4,7 @@
   import Dots from '../components/Dots.svelte';
   import Cover from '../components/Cover.svelte';
   import SeriesShelf from '../components/SeriesShelf.svelte';
+  import EditionsShelf from '../components/EditionsShelf.svelte';
   import ConfirmButton from '../components/ConfirmButton.svelte';
   import ShopMenu from '../components/ShopMenu.svelte';
   import NamePicker from '../components/NamePicker.svelte';
@@ -57,6 +58,8 @@
   let nameForm = $state<'' | 'lend' | 'borrow'>('');
   let personName = $state('');
   let looking = $state(false);
+  /** Details start folded away, like Series overview and Editions. */
+  let detailsOpen = $state(false);
 
   // Reading status and notes change right here, without the Edit page.
   const STATUS_ORDER: ReadStatus[] = ['Not read', 'Currently reading', 'Read', 'Did not finish'];
@@ -398,10 +401,18 @@
         </section>
       {/if}
 
+      <!-- Details, Series overview and Editions: folded rows under one heading; hidden when none has anything. -->
+      <section class="more" aria-labelledby="bv-more">
+      <h2 class="group-title" id="bv-more">{t.moreAboutBook}</h2>
       {#if rows.length || own}
-        <section aria-labelledby="bv-details">
-          <h2 class="group-title" id="bv-details">{t.details}</h2>
-          <ul class="list">
+        <ul class="list">
+          <li>
+            <button class="list-row" aria-expanded={detailsOpen} onclick={() => (detailsOpen = !detailsOpen)}>
+              <span class="grow">{t.details}</span>
+              <span class="end"><span class="chev" class:down={detailsOpen}></span></span>
+            </button>
+          </li>
+          {#if detailsOpen}
             {#each rows as [k, v]}
               <li class="list-row kv">
                 <span class="k">{t.fieldLabels[k]}</span>
@@ -419,16 +430,20 @@
                 </span>
               </li>
             {/if}
-          </ul>
-        </section>
+          {/if}
+        </ul>
       {/if}
 
-      <SeriesShelf
-        {book}
-        books={readonly ? friendBooks : library.books}
-        {readonly}
-        bookHref={(b) => (readonly ? `#/friends/${friendCode}/book/${b.id}` : `#/book/${b.id}`)}
-      />
+      <ul class="list folds">
+        <SeriesShelf
+          {book}
+          books={readonly ? friendBooks : library.books}
+          {readonly}
+          bookHref={(b) => (readonly ? `#/friends/${friendCode}/book/${b.id}` : `#/book/${b.id}`)}
+        />
+        {#if own && !isMusic(book)}<EditionsShelf {book} books={library.books} />{/if}
+      </ul>
+      </section>
 
       {#if own}
         <ul class="list">
@@ -684,6 +699,14 @@
   .cal:has(input:focus-visible) {
     outline: 2px solid var(--accent);
     outline-offset: -2px;
+  }
+  /* Details heading with its Show/Hide pill; the heading keeps its card inset. */
+  .folds:not(:has(> li)),
+  .more:not(:has(li)) {
+    display: none;
+  }
+  .more > .list + .list {
+    margin-top: var(--s3);
   }
   .group-title label {
     font: inherit;

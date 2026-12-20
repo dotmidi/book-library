@@ -410,6 +410,18 @@ a.list-row:focus-visible {
   font-size: 1.4rem;
   line-height: 1;
 }
+/* A row that folds a section open under it: the chevron turns down while it's open. */
+.list-row .chev {
+  display: inline-block;
+  transition: transform 0.15s;
+}
+.list-row .chev.down {
+  transform: rotate(90deg);
+}
+/* What a fold row opens, inside the same box. */
+.list > li.fold-body {
+  padding: var(--s3);
+}
 .list-row .out::after {
   content: '↗';
 }

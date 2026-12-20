@@ -8,8 +8,13 @@
  * volumes of the same name. Results that are clearly part of a series but have
  * no volume number (a library edition titled just "Horimiya") are left out: the
  * series page lists every volume anyway.
+ *
+ * Other books show once (#17): editions with the same title and author become one row,
+ * the best-ranked edition (English first, most read), with an ISBN and a cover where
+ * another edition has them. The book page lists every edition to switch to.
  */
 import { parseVolume, seriesKey } from '../series';
+import { fold } from '../search';
 import type { TitleResult } from './findByTitle';
 
 export interface SeriesResult {
@@ -51,6 +56,14 @@ function membership(r: TitleResult): Omit<Member, 'r'> | null {
   return p ? { base: p.base, n: p.volume, strong: p.strong, olKey: '' } : null;
 }
 
+/** Same book, other edition: title (without bracketed extras like "(Dune Chronicles, Book 3)") and the first author's last name. '' never collapses. */
+export function bookKey(r: TitleResult): string {
+  if (r.barcode || r.source === 'musicbrainz' || r.source === 'discogs') return '';
+  const author = fold(r.authors[0] ?? '').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).pop() ?? '';
+  const title = fold(r.title).replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return title && author ? `${title}|${author}` : '';
+}
+
 export function groupResults(results: TitleResult[], preferred = 'English', query = ''): ResultItem[] {
   const members = new Map<TitleResult, Member>();
   const byName = new Map<string, Member[]>();
@@ -77,6 +90,7 @@ export function groupResults(results: TitleResult[], preferred = 'English', quer
   };
 
   const groups = new Map<string, SeriesResult>();
+  const books = new Map<string, BookResult>();
   const out: ResultItem[] = [];
   for (const r of results) {
     const m = members.get(r);
@@ -102,7 +116,18 @@ export function groupResults(results: TitleResult[], preferred = 'English', quer
     }
     // A volume-less edition of a series we're showing ("Horimiya", library binding): leave it out.
     if (!m && !r.barcode && valid.has(seriesKey(r.title))) continue;
-    out.push({ kind: 'book', key: r.key, result: r });
+    const bk = bookKey(r);
+    const same = bk ? books.get(bk) : undefined;
+    if (same) {
+      // Another edition of a book already listed: it only lends an ISBN or a cover.
+      const keep = !same.result.isbn13 && r.isbn13 ? r : same.result;
+      const other = keep === r ? same.result : r;
+      same.result = keep.cover_url || !other.cover_url ? keep : { ...keep, cover_url: other.cover_url };
+      continue;
+    }
+    const item: BookResult = { kind: 'book', key: r.key, result: r };
+    if (bk) books.set(bk, item);
+    out.push(item);
   }
 
   for (const g of groups.values()) {
