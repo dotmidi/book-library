@@ -9,7 +9,7 @@
 <script lang="ts">
   import Cover from './Cover.svelte';
   import ConfirmButton from './ConfirmButton.svelte';
-  import { findEditions, type Edition } from '../lib/lookup/editions';
+  import { editionPatch, findEditions, type Edition } from '../lib/lookup/editions';
   import { translationsOf, type Translations } from '../lib/lookup/translations';
   import { borrowedNow, inCollection, onWishlist } from '../lib/borrow';
   import { library } from '../lib/store/library.svelte';
@@ -75,15 +75,7 @@
   const key = (it: Item) => (it.kind === 'yours' ? `b-${it.b.id}` : it.kind === 'here' ? 'here' : `e-${it.e.isbn13}`);
 
   function use(e: Edition) {
-    library.update(book.id, {
-      isbn13: e.isbn13,
-      isbn10: e.isbn10,
-      cover_url: e.cover_url,
-      ...(e.publisher ? { publisher: e.publisher } : {}),
-      ...(e.year ? { year: e.year } : {}),
-      ...(e.pages ? { pages: e.pages } : {}),
-      ...(e.language ? { language: e.language } : {}),
-    });
+    library.update(book.id, editionPatch(e));
   }
 
   async function add(e: Edition) {

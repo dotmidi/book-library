@@ -9,6 +9,7 @@ import { coverUrlFromId } from './openlibrary';
 import { extractYear } from './provider';
 import { limits } from './limits';
 import { LANGUAGE_ORDER } from './findByTitle';
+import type { Book } from '../types';
 
 export interface Edition {
   isbn13: string;
@@ -33,6 +34,23 @@ interface OLEdition {
   languages?: { key?: string }[];
   covers?: number[];
   physical_format?: string;
+}
+
+/**
+ * What changes on a book when it's switched to this edition. The page count is always the new
+ * edition's, so it's emptied when that isn't known (the old one's would be wrong); publisher,
+ * year and language only change when the new edition has them.
+ */
+export function editionPatch(e: Edition): Partial<Book> {
+  return {
+    isbn13: e.isbn13,
+    isbn10: e.isbn10,
+    cover_url: e.cover_url,
+    pages: e.pages || null,
+    ...(e.publisher ? { publisher: e.publisher } : {}),
+    ...(e.year ? { year: e.year } : {}),
+    ...(e.language ? { language: e.language } : {}),
+  };
 }
 
 export function mapEditions(entries: OLEdition[] | undefined): Edition[] {

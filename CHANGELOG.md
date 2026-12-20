@@ -8,6 +8,9 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 1.18.1 — 2026-12-20
+- Switching editions no longer keeps the old page count
+
 ## 1.18.0 — 2026-12-20
 - Title search shows each book once
 - Other editions of a book, to switch to or add to the wishlist
