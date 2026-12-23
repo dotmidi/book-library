@@ -1,10 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { applyOps, coalesce, type Op } from '../src/lib/store/ops';
+import { applyOps, coalesce, sameBooks, unsaved, type Op } from '../src/lib/store/ops';
 import { parseCsvText } from '../src/lib/csv';
 import { languageName } from '../src/lib/languages';
 import { emptyBook, type Book } from '../src/lib/types';
 
 const book = (id: string, title = id): Book => ({ ...emptyBook(), id, title });
+
+describe('loading the sheet while changes are being saved', () => {
+  const rename = (seq: number, id: string, title: string) => ({ seq, op: { kind: 'update', id, fields: ['title'], book: book(id, title) } as Op });
+
+  it('keeps a change that was written while the sheet was being read', () => {
+    const before = [rename(1, 'a', 'new')];
+    expect(applyOps([book('a', 'old')], unsaved(before, []))).toEqual([book('a', 'new')]);
+  });
+
+  it('uses every change once, the latest last', () => {
+    const [one, two] = [rename(1, 'a', 'x'), rename(2, 'a', 'y')];
+    expect(unsaved([one], [one, two])).toEqual([one.op, two.op]);
+  });
+
+  it('only calls books the same when nothing differs', () => {
+    const tagged = { ...book('a'), tags: ['x'], authors: ['A'] };
+    expect(sameBooks([tagged, book('b')], [{ ...tagged, tags: ['x'], authors: ['A'] }, book('b')])).toBe(true);
+    expect(sameBooks([tagged], [{ ...tagged, tags: ['x', 'y'] }])).toBe(false);
+    expect(sameBooks([tagged], [{ ...tagged, date_read: '2026-12-22' }])).toBe(false);
+    expect(sameBooks([book('a'), book('b')], [book('b'), book('a')])).toBe(false);
+    expect(sameBooks([book('a')], [])).toBe(false);
+  });
+});
 
 describe('outbox coalescing', () => {
   it('merges add + update into one add with the latest values', () => {

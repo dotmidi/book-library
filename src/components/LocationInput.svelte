@@ -132,6 +132,9 @@
     font-weight: 500;
     background: transparent;
   }
+  .suggest button:not(:focus-visible):hover {
+    outline: none;
+  }
   .suggest button.active,
   .suggest button:hover {
     background: var(--primary-soft);

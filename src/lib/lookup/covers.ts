@@ -14,10 +14,12 @@
  *    Results are remembered on this device per book.
  */
 import { config } from '../config';
-import { isbn13to10 } from '../isbn';
-import { parseVolume, seriesKey } from '../series';
+import { isbn13to10, isValidIsbn13 } from '../isbn';
+import { guessLanguage } from '../isbnRegion';
+import { parseVolume, sameVolumeTitle, seriesKey } from '../series';
 import { getLookup, putLookup } from '../store/db';
 import { limits } from './limits';
+import { openLibrary, openLibraryQuery } from './paperback';
 
 export function sharpCover(url: string): string {
   // Open Library: the large size instead of the 180-px medium one.
@@ -58,7 +60,7 @@ export async function amazonCover(isbn13: string, isbn10 = ''): Promise<string> 
 }
 
 interface GBCoverItem {
-  volumeInfo?: { title?: string; subtitle?: string; imageLinks?: { thumbnail?: string } };
+  volumeInfo?: { title?: string; subtitle?: string; imageLinks?: { thumbnail?: string }; industryIdentifiers?: { type?: string; identifier: string }[] };
 }
 
 
@@ -89,15 +91,20 @@ export function googleCoverQuery(title: string, author = ''): { q: string; match
   };
 }
 
-async function googleCover(title: string, author: string): Promise<string> {
+/** Google Books' entries for this very book or volume, in any edition (null when the search failed). */
+async function googleMatches(title: string, author: string): Promise<GBCoverItem[] | null> {
   const query = googleCoverQuery(title, author);
-  if (!query) return '';
+  if (!query) return [];
   const params = new URLSearchParams({ q: query.q, maxResults: '10', printType: 'books' });
   if (config.booksApiKey) params.set('key', config.booksApiKey);
   const res = await limits.googleBooks.fetch(`https://www.googleapis.com/books/v1/volumes?${params}`);
-  if (!res.ok) return '';
+  if (!res.ok) return null;
   const items = ((await res.json()) as { items?: GBCoverItem[] }).items ?? [];
-  const hit = items.find((i) => i.volumeInfo?.imageLinks?.thumbnail && query.matches([i.volumeInfo.title, i.volumeInfo.subtitle].filter(Boolean).join(' ')));
+  return items.filter((i) => query.matches([i.volumeInfo?.title, i.volumeInfo?.subtitle].filter(Boolean).join(' ')));
+}
+
+async function googleCover(title: string, author: string): Promise<string> {
+  const hit = (await googleMatches(title, author))?.find((i) => i.volumeInfo?.imageLinks?.thumbnail);
   return (hit?.volumeInfo?.imageLinks?.thumbnail ?? '').replace(/^http:/, 'https:').replace(/&edge=curl/, '');
 }
 
@@ -117,6 +124,45 @@ export interface CoverQuery {
   isbn10?: string;
   title?: string;
   authors?: string[];
+}
+
+/**
+ * ISBNs of other editions of the same volume or book, in the same language: Open Library first
+ * (numbered volumes only, other titles are too easily another book), then Google Books.
+ * Remembered on this device; throws when Google can't be asked, so it's tried again later.
+ */
+export async function editionIsbns(b: CoverQuery & { language?: string }): Promise<string[]> {
+  if (!b.title) return [];
+  const key = `editions1:${b.isbn13 || seriesKey(b.title)}`;
+  const cached = (await getLookup(key)) as unknown as { isbns?: string[]; at?: number } | undefined;
+  if (cached?.at && Date.now() - cached.at < (cached.isbns?.length ? 30 : 3) * DAY) return cached.isbns ?? [];
+  const usable = (all: string[]) =>
+    [...new Set(all)].filter((i) => isValidIsbn13(i) && i !== b.isbn13 && (!b.language || guessLanguage(i) === b.language));
+  let isbns: string[] = [];
+  if (parseVolume(b.title)) {
+    const docs = await openLibrary(openLibraryQuery(b.title)).catch(() => []);
+    isbns = usable(docs.filter((d) => d.title && sameVolumeTitle(d.title, b.title!)).flatMap((d) => d.isbn ?? []));
+  }
+  if (!isbns.length) {
+    const items = await googleMatches(b.title, b.authors?.[0] ?? '');
+    isbns = usable((items ?? []).flatMap((i) => i.volumeInfo?.industryIdentifiers ?? []).map((x) => x.identifier));
+  }
+  await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now(), isbns } as never);
+  return isbns;
+}
+
+/** Apple Books' cover for exactly this ISBN (mostly e-books), '' when it has none. */
+export async function appleCover(isbn13: string): Promise<string> {
+  if (!isbn13) return '';
+  const key = `apple1:${isbn13}`;
+  const cached = (await getLookup(key)) as unknown as { cover?: string; at?: number } | undefined;
+  if (cached?.at && Date.now() - cached.at < (cached.cover ? 30 : 7) * DAY) return cached.cover ?? '';
+  const res = await limits.apple.fetch(`https://itunes.apple.com/lookup?isbn=${isbn13}&country=us`, { referrerPolicy: 'no-referrer' });
+  if (!res.ok) return '';
+  const art = ((await res.json()) as { results?: { artworkUrl100?: string }[] }).results?.[0]?.artworkUrl100 ?? '';
+  const cover = art.replace(/\/\d+x\d+bb\./, '/600x900bb.');
+  await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now(), cover } as never);
+  return cover;
 }
 
 /** A cover for a book that has none ('' when no source has one). Cached per book on this device. */

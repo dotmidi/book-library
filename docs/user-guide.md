@@ -101,9 +101,9 @@ of your collection. When you buy one, open it and tap **Bought it**. Scanning it
 
 - **Library** has two tabs at the top: **Collection** (what you own) and **Wishlist**.
 - **Search** by title, author, ISBN, tag or location.
-- **Filter** opens a panel with **location** (with country flags; "No location set" finds things you still need to
+- The **filter button** (three lines getting shorter) opens a panel with **location** (with country flags; "No location set" finds things you still need to
   sort), **category**, **tag** and **reading status**. Filters you set show as chips under the search box; tap a chip's ✕ to remove it.
-- The **↑↓ button** sorts: recently added, title, author or year.
+- The **↑↓ button** sorts: title, author, year or recently added.
 - The button next to it switches between **covers** and a **list**.
 - Books you are reading, have read or didn't finish show a small chip with their status.
 - **Location** can be a country (picked from the list; its flag shows, e.g. 🇹🇷 Turkey) or anything else ("Living room").

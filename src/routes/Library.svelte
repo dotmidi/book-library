@@ -8,7 +8,7 @@
   let { openId = '' }: { openId?: string } = $props();
 </script>
 
-<LibraryView books={library.books} heading={t.libraryTitle} bookHref={(b) => `#/book/${b.id}`} {openId}>
+<LibraryView books={library.books} heading={t.libraryTitle} bookHref={(b) => `#/book/${b.id}`} {openId} shelfHref="#/shelf">
   {#snippet pane()}
     {#key openId}<BookView pane id={openId} />{/key}
   {/snippet}

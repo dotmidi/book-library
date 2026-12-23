@@ -1,12 +1,17 @@
 # Changelog
 
 Each version is one deploy: the middle number goes up for new features, the last number for fixes.
-The first number only goes up when something stops working the old way (e.g. the sheet needs a
-manual change, or an older version of the app can't read it). This file is shown in the app
-("What's new") and used for the GitHub release notes, so write it for everyone: plain words,
+The first number goes up for a really big new feature, or when something stops working the old way
+(e.g. the sheet needs a manual change, or an older version of the app can't read it). This file is
+shown in the app ("What's new") and used for the GitHub release notes, so write it for everyone: plain words,
 short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
+
+## 2.0.0 — 2026-12-23
+- Your collection on a round 3D bookcase that turns, opened from Library
+- Records and CDs hang above it, each on its own shelf
+- CDs and records list their songs, with short samples to play
 
 ## 1.19.0 — 2026-12-20
 - On wide screens, shelves and filters sit in a sidebar next to the covers

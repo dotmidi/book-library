@@ -229,6 +229,15 @@ export const t = {
   deleted: 'Deleted',
   bookNotFound: 'This isn’t in your library (it may have been deleted).',
   backToLibrary: 'Back to library',
+  bookcaseTitle: 'Showcase',
+  bookcaseFailed: 'This device can’t show the bookcase.',
+  turnAround: 'Turn around',
+  songs: 'Songs',
+  noSongs: 'No songs found',
+  songsFailed: 'Couldn’t load the songs',
+  samplesFrom: 'Samples from Apple Music',
+  loadingSamples: 'Loading samples',
+  pagesCount: (n: number) => `${n} pages`,
   lookupUpdated: 'Details updated',
   lookupNothingNew: 'No new details found',
 
@@ -403,7 +412,6 @@ export const t = {
   addFriend: 'Add',
   friendAdded: (name: string) => `Added ${name}`,
   loadingFriendLibrary: 'Loading…',
-  readOnly: 'View only',
   notSharedShort: 'Not shared',
   clearSaved: (n: number) => `Clear ${n} saved`,
 };

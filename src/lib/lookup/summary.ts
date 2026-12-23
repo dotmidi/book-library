@@ -85,17 +85,21 @@ export function findSummary(isbn13: string): Promise<string> {
       const cached = (await getLookup(key)) as unknown as { at?: number } | undefined;
       if (cached?.at && Date.now() - cached.at < 7 * DAY) return '';
       let text = '';
+      let asked = true;
       try {
-        text = cleanSummary(await fromGoogle(isbn13));
+        // Google has a daily limit: without it, Open Library may still know.
+        text = cleanSummary(await fromGoogle(isbn13).catch(() => ((asked = false), '')));
         // Nothing, or only a line (sometimes another product's, like "Widescreen edition - DVD"): ask Open Library too.
         if (text.length < 80) {
           const ol = cleanSummary(await fromOpenLibrary(isbn13));
           if (ol.length > text.length) text = ol;
         }
       } catch {
-        return ''; // offline or a source is down: try again another time
+        inFlight.delete(key); // offline or a source is down: try again next time it's asked for
+        return '';
       }
-      if (!text) await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now() } as never);
+      if (!text && !asked) inFlight.delete(key);
+      else if (!text) await putLookup({ isbn: key, metadata: null, sources: [], at: Date.now() } as never);
       return text;
     })();
     inFlight.set(key, p);

@@ -3,6 +3,7 @@
   import { roomy } from '../lib/layout.svelte';
   import { go } from '../lib/router.svelte';
   import { isMoveKey } from '../lib/keys';
+  import { glide } from '../lib/glide';
   import { langAttr } from '../lib/languages';
   import Cover from './Cover.svelte';
   import { warmCovers } from '../lib/coverCache';
@@ -29,6 +30,7 @@
     heading,
     openId = '',
     closeHref = '#/',
+    shelfHref = '',
     pane,
   }: {
     books: Book[];
@@ -39,6 +41,8 @@
     /** Wide screens: the book open in the panel beside the covers, and where closing it goes. */
     openId?: string;
     closeHref?: string;
+    /** The same collection in Showcase. */
+    shelfHref?: string;
     pane?: Snippet;
   } = $props();
 
@@ -76,7 +80,9 @@
   // Several values per filter, saved as JSON lists (older single values are read too).
   let picks = $state<Picks>(Object.fromEntries(FILTER_KEYS.map((k) => [k, parseStored(load<string>(k === 'status' ? 'status' : k, ''))])) as Picks);
   let shelf = $state<Shelf>(load<Shelf>('shelf', 'owned'));
-  let sort = $state<Sort>(load<Sort>('sort', 'recent', true));
+  // Under 'sort', "recent" was saved for everyone while it was the default, so there it isn't a choice.
+  const before = load<Sort>('sort', 'title', true);
+  let sort = $state<Sort>(load<Sort>('order', before === 'recent' ? 'title' : before, true));
   let view = $state<View>(load<View>('view', 'grid', true));
   // How many are shown (Show more), kept too, so coming back finds the book you opened.
   let limit = $state(Math.max(120, Number(load<string>('limit', '120')) || 120));
@@ -99,7 +105,7 @@
     persist('limit', String(limit));
     for (const k of FILTER_KEYS) persist(k, picks[k].length ? JSON.stringify(picks[k]) : '');
     persist('shelf', shelf);
-    persist('sort', sort, true);
+    persist('order', sort, true);
     persist('view', view, true);
   });
 
@@ -270,7 +276,8 @@
   }
 
   /** Hide or show the sidebar, with the covers you're looking at staying where they are. */
-  function toggleSide() {
+  const toggleSide = () => glide(moveSide);
+  async function moveSide() {
     const items = scrollY > 0 ? [...(root?.querySelectorAll<HTMLElement>('[data-book]') ?? [])] : [];
     const first = items.find((el) => el.getBoundingClientRect().top >= 56);
     const top = first?.getBoundingClientRect().top ?? 0;
@@ -280,10 +287,9 @@
     } catch {
       /* ignore */
     }
-    tick().then(() => {
-      if (first?.isConnected) window.scrollBy(0, first.getBoundingClientRect().top - top);
-      root?.querySelector<HTMLElement>('.sidetoggle')?.focus({ preventScroll: true });
-    });
+    await tick();
+    if (first?.isConnected) window.scrollBy(0, first.getBoundingClientRect().top - top);
+    root?.querySelector<HTMLElement>('.sidetoggle')?.focus({ preventScroll: true });
   }
 
   // ---- The book panel ----
@@ -454,20 +460,19 @@
       <label class="visually-hidden" for="{storagePrefix}-q">{t.searchPlaceholder}</label>
       <input id="{storagePrefix}-q" type="search" bind:value={query} placeholder={t.searchPlaceholder} autocomplete="off" enterkeyhint="search" />
       {#if !barred}
-        <button class="tool" class:on={panel || activeCount > 0} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => ((panel = !panel), (openFilter = ''), (letter = ''))}>
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
-          {t.filter}
-          {#if activeCount}<span class="badge">{activeCount}</span>{/if}
+        <button class="tool icon" class:on={panel || activeCount > 0} title={t.filter} aria-expanded={panel} aria-controls="{storagePrefix}-filters" onclick={() => ((panel = !panel), (openFilter = ''), (letter = ''))}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" /></svg>
+          <span class="visually-hidden">{t.filter}</span>{#if activeCount} <span class="badge">{activeCount}</span>{/if}
         </button>
       {/if}
       <!-- Sort: an arrows icon over the phone's own picker (an invisible select on top). -->
-      <span class="tool icon sort" class:on={sort !== 'recent'}>
+      <span class="tool icon sort pill" class:on={sort !== 'title'}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 20V4M4 8l4-4 4 4M16 4v16M12 16l4 4 4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
         <select bind:value={sort} aria-label={t.sortBy}>
-          <option value="recent">{t.sortRecent}</option>
           <option value="title">{t.sortTitle}</option>
           <option value="author">{t.sortAuthor}</option>
           <option value="year">{t.sortYear}</option>
+          <option value="recent">{t.sortRecent}</option>
         </select>
       </span>
       <button class="tool icon" aria-label={view === 'grid' ? t.listView : t.gridView} onclick={() => (view = view === 'grid' ? 'list' : 'grid')}>
@@ -477,6 +482,11 @@
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" fill="currentColor" /></svg>
         {/if}
       </button>
+      {#if shelfHref}
+        <a class="tool icon round pill" href={shelfHref} aria-label={t.bookcaseTitle} title={t.bookcaseTitle}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 3h16v18H4zM4 12h16M8 6.5V12M11 6.5V12M14.5 7l2 5M8 15.5V21M11.5 15.5V21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+        </a>
+      {/if}
     </div>
 
     {#if panel && !barred}
@@ -834,7 +844,8 @@
     padding: 0 var(--s3);
   }
   /* Looks like the other round buttons; the select on top takes the tap. */
-  .sort {
+  .sort,
+  .round {
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -858,14 +869,27 @@
     outline-offset: 1px;
   }
   .tool.icon {
+    position: relative;
     width: 46px;
     padding: 0;
     justify-content: center;
+  }
+  /* On a phone the bookcase is in the top bar instead: the search box needs the room. */
+  @media (max-width: 799px) {
+    .toolbar .round {
+      display: none;
+    }
   }
   .tool.on {
     background: var(--primary-soft);
     color: var(--primary);
     border-color: transparent;
+  }
+  /* On the corner of the button, so the search box keeps its width. */
+  .tool .badge {
+    position: absolute;
+    top: -5px;
+    right: -3px;
   }
   .badge {
     min-width: 20px;
@@ -939,6 +963,7 @@
   .letter[aria-pressed='true'] {
     background: var(--primary);
     color: var(--primary-ink);
+    outline-color: var(--text);
   }
   .chiprow.below {
     margin-top: var(--s3);
@@ -963,6 +988,7 @@
     font-style: italic;
   }
   .pick[aria-pressed='true'] {
+    outline-color: var(--text);
     background: var(--primary);
     border-color: var(--primary);
     color: var(--primary-ink);
@@ -983,6 +1009,10 @@
   }
   .count-line {
     margin: var(--s2) 0 var(--s3);
+  }
+  .linkbtn:not(:focus-visible):hover {
+    outline: none;
+    text-decoration: underline;
   }
   .linkbtn {
     border: 0;

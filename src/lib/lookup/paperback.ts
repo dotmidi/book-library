@@ -62,7 +62,7 @@ async function google(q: string, max = 40): Promise<GBEdition[]> {
   return ((await res.json()) as { items?: GBEdition[] }).items ?? [];
 }
 
-async function openLibrary(q: string): Promise<OLDoc[]> {
+export async function openLibrary(q: string): Promise<OLDoc[]> {
   const params = new URLSearchParams({ q, fields: 'title,isbn', limit: '10' });
   const res = await limits.openLibrary.fetch(`https://openlibrary.org/search.json?${params}`);
   if (!res.ok) return [];

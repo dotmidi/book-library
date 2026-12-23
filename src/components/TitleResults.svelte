@@ -67,7 +67,7 @@
         {/each}
       </div>
       <!-- A globe (any language) or the chosen one on a pill, with the phone's own picker (an invisible select) on top. -->
-      <span class="langpick" class:on={!!titleSearch.language}>
+      <span class="langpick pill" class:on={!!titleSearch.language}>
         {#if titleSearch.language}{titleSearch.language}{:else}<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" fill="none" /></svg>{/if}
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
         <select aria-label={t.searchLanguage} value={titleSearch.language} onchange={(e) => titleSearch.setLanguage(e.currentTarget.value)}>

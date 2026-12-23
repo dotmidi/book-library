@@ -45,9 +45,8 @@
 {:else}
   <div class="page top">
     <a class="backlink" href="#/friends">‹ {t.friendsTitle}</a>
-    <span class="muted small">{t.readOnly}</span>
   </div>
-  <LibraryView books={lib.books} readonly heading={t.friendLibraryName(name)} storagePrefix="fr-{code.slice(0, 8)}" bookHref={(b) => `#/friends/${code}/book/${b.id}`} openId={bookId} closeHref="#/friends/{code}">
+  <LibraryView books={lib.books} readonly heading={t.friendLibraryName(name)} storagePrefix="fr-{code.slice(0, 8)}" bookHref={(b) => `#/friends/${code}/book/${b.id}`} openId={bookId} closeHref="#/friends/{code}" shelfHref="#/friends/{code}/shelf">
     {#snippet pane()}
       {#key bookId}<BookView pane friendBook={book} friendBooks={lib.books} friendCode={code} backHref="#/friends/{code}" backLabel={t.friendLibraryName(name)} />{/key}
     {/snippet}
@@ -65,7 +64,6 @@
   }
   .page.top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
     padding-bottom: 0;
   }

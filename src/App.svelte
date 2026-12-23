@@ -3,6 +3,7 @@
   import { listOf, router } from './lib/router.svelte';
   import { library } from './lib/store/library.svelte';
   import { toast } from './lib/toast.svelte';
+  import { friends } from './lib/friends/store.svelte';
   import { titleSearch } from './lib/scan/titleSearch.svelte';
   import { t } from './lib/strings';
   import { config } from './lib/config';
@@ -23,23 +24,29 @@
 
   const route = $derived(router.route);
   const tabs = [
-    { href: '#/', name: 'library', label: t.navLibrary, icon: 'M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.6l3.8-1 3.7 15.5-3.8.9z' },
-    { href: '#/add', name: 'add', label: t.navAdd, icon: 'M3 5h2v14H3zM7 5h1v14H7zM10 5h2v14h-2zM14 5h1v14h-1zM17 5h2v14h-2zM21 5h1v14h-1z' },
+    { href: '#/', name: 'library', label: t.navLibrary, icon: 'M3 4h4v16H3zM8.5 4h4v16h-4zM13.8 5l3.7-1 3.9 15-3.7 1z' },
+    { href: '#/add', name: 'add', label: t.navAdd, icon: 'M3 4h2.5v16H3zM7 4h1v16H7zM9.5 4h2v16h-2zM13 4h1v16h-1zM15.5 4H18v16h-2.5zM19.5 4H21v16h-1.5z' },
     { href: '#/friends', name: 'friends', label: t.navFriends, icon: 'M9 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm8 0a3 3 0 1 1 0-6 3 3 0 0 1 0 6zM1 20c0-3.3 3.6-6 8-6s8 2.7 8 6v1H1zm16.9 1H23v-1c0-2.6-2.4-4.8-5.6-5.4 1.5 1.4 2.5 3.3 2.5 5.4z' },
-    { href: '#/stats', name: 'stats', label: t.navStats, icon: 'M4 20V10h4v10zM10 20V4h4v16zM16 20v-7h4v7z' },
-    { href: '#/more', name: 'more', label: t.navMore, icon: 'M5 10.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zm7 0a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3z' },
+    { href: '#/stats', name: 'stats', label: t.navStats, icon: 'M4 11h4v9H4zM10 4h4v16h-4zM16 8h4v12h-4z' },
+    { href: '#/more', name: 'more', label: t.navMore, icon: 'M4.5 9.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zm7.5 0a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zm7.5 0a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4z' },
   ];
   const activeTab = $derived(
-    route.name === 'book' || route.name === 'edit' || route.name === 'preview' || route.name === 'library'
+    route.name === 'book' || route.name === 'edit' || route.name === 'preview' || route.name === 'shelf' || route.name === 'library'
       ? 'library'
       : route.name === 'new' || route.name === 'series'
         ? 'add'
         : route.name === 'import' || route.name === 'whatsnew'
           ? 'more'
-          : route.name === 'friend' || route.name === 'friendBook'
+          : route.name === 'friend' || route.name === 'friendBook' || route.name === 'friendShelf'
             ? 'friends'
             : route.name,
   );
+  /** The bookcase of the library on screen: yours or a friend's. */
+  const bookcaseHref = $derived.by(() => {
+    const list = listOf(route);
+    const books = list === '#/' ? library.books : list ? friends.libraries[route.params.code]?.books : undefined;
+    return books?.length ? (list === '#/' ? '#/shelf' : `${list}/shelf`) : '';
+  });
 
   // Each page's heading names the browser tab ("Dune – Shelfkeeper"), also when it changes later
   // (a book's title arriving). Moving to another page puts keyboard and screen-reader focus on its
@@ -111,9 +118,15 @@
     </a>
     <nav class="desktop-nav" aria-label="Main">
       {#each tabs as tab}
-        <a href={tab.href} class:active={activeTab === tab.name} aria-current={activeTab === tab.name ? 'page' : undefined}>{tab.label}</a>
+        <a href={tab.href} class="pill" class:active={activeTab === tab.name} aria-current={activeTab === tab.name ? 'page' : undefined}>{tab.label}</a>
       {/each}
     </nav>
+    {#if bookcaseHref}
+      <a class="bookcase pill" href={bookcaseHref}>
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 3h16v18H4zM4 12h16M8 6.5V12M11 6.5V12M14.5 7l2 5M8 15.5V21M11.5 15.5V21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" /></svg>
+        {t.bookcaseTitle}
+      </a>
+    {/if}
   </header>
 
   <StatusBanner roomy={listOf(route) !== ''} />
@@ -133,6 +146,10 @@
       {#key route.params.id}<EditBook id={route.params.id} />{/key}
     {:else if route.name === 'new'}
       <EditBook isbn={route.query.get('isbn') ?? ''} />
+    {:else if route.name === 'shelf'}
+      {#await import('./routes/Shelf.svelte') then { default: Shelf }}<Shelf />{/await}
+    {:else if route.name === 'friendShelf'}
+      {#key route.params.code}{#await import('./routes/Shelf.svelte') then { default: Shelf }}<Shelf friend={route.params.code} />{/await}{/key}
     {:else if route.name === 'stats'}
       <Stats />
     {:else if route.name === 'more'}
@@ -234,6 +251,27 @@
     background: var(--primary-soft);
     color: var(--primary);
   }
+  /* Phones: opposite the logo. Low enough not to make the bar higher; the tap area is finger-sized. */
+  .bookcase {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    margin-block: -3px;
+    padding: 0 12px 0 10px;
+    border-radius: 999px;
+    background: var(--primary-soft);
+    color: var(--primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .bookcase::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
   .tabbar {
     position: fixed;
     left: 0;
@@ -266,7 +304,8 @@
     .desktop-nav {
       display: flex;
     }
-    .tabbar {
+    .tabbar,
+    .bookcase {
       display: none;
     }
   }

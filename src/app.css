@@ -130,9 +130,15 @@ button,
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-button:hover,
-.button:hover {
-  border-color: var(--primary);
+/* Pointing at a button: the same green line around every one, with or without a border of its own.
+   Full-width rows and text links react in their own way. Not by touch: there it would stay after a tap. */
+@media (hover: hover) {
+  button:where(:not(:disabled, :focus-visible)):hover,
+  .button:where(:not(:focus-visible)):hover,
+  .pill:where(:not(:focus-visible)):hover {
+    outline: 1px solid var(--primary);
+    outline-offset: -1px;
+  }
 }
 button:disabled {
   opacity: 0.55;
@@ -143,6 +149,14 @@ button.primary,
   background: var(--primary);
   border-color: var(--primary);
   color: var(--primary-ink);
+}
+/* Already green, or red: a line that shows on it. */
+button.primary:hover,
+.button.primary:hover {
+  outline-color: var(--text);
+}
+button.danger:hover {
+  outline-color: var(--danger);
 }
 button.danger {
   color: var(--danger);
@@ -172,6 +186,9 @@ button.sidetoggle {
   border-radius: 10px;
   background: transparent;
   color: var(--muted);
+}
+button.sidetoggle:not(:focus-visible):hover {
+  outline: none;
 }
 button.sidetoggle:hover {
   background: var(--surface-2);
@@ -316,6 +333,10 @@ label {
   font-weight: 700;
   text-decoration: underline;
 }
+button.toast-action:not(:focus-visible):hover {
+  outline: none;
+  text-decoration-thickness: 2px;
+}
 @media (min-width: 800px) {
   .toast {
     bottom: 24px;
@@ -387,10 +408,13 @@ a.list-row {
   text-align: left;
   text-decoration: none;
 }
-button.list-row:hover,
-a.list-row:hover {
+button.list-row:not(:disabled):hover,
+a.list-row:hover,
+label.list-row:has(input:not(:disabled)):hover {
   background: var(--surface-2);
-  border-color: transparent;
+}
+button.list-row:not(:focus-visible):hover {
+  outline: none;
 }
 button.list-row:focus-visible,
 a.list-row:focus-visible {
@@ -476,6 +500,70 @@ input[type='checkbox'].switch:checked {
 }
 input[type='checkbox'].switch:checked::before {
   transform: translateX(18px);
+}
+/* Hiding or showing the Library's sidebar (lib/glide.ts): it slides, everything else glides to its new place. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.32s;
+  animation-timing-function: cubic-bezier(0.3, 0, 0.1, 1);
+}
+::view-transition-old(*),
+::view-transition-new(*) {
+  height: 100%;
+}
+/* Books that change rows: gone from the old place first, then there in the new one, never both at once. */
+::view-transition-old(*):only-child {
+  animation-duration: 0.1s;
+}
+::view-transition-new(*):only-child {
+  animation-duration: 0.18s;
+  animation-delay: 0.14s;
+}
+/* Text of another length, and lists: not stretched. */
+::view-transition-old(glide-count),
+::view-transition-new(glide-count),
+::view-transition-old(*.list),
+::view-transition-new(*.list) {
+  width: auto;
+  height: auto;
+}
+::view-transition-old(*.list) {
+  animation-duration: 0.16s;
+}
+::view-transition-group(glide-toggle) {
+  z-index: 1;
+}
+::view-transition-group(glide-pane) {
+  z-index: 2;
+}
+::view-transition-group(glide-topbar),
+::view-transition-group(glide-bulk) {
+  z-index: 3;
+}
+::view-transition-old(glide-side):only-child {
+  animation-name: side-out;
+  animation-duration: 0.32s;
+}
+::view-transition-new(glide-side):only-child {
+  animation-name: side-in;
+  animation-duration: 0.32s;
+  animation-delay: 0s;
+}
+@keyframes side-out {
+  to {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+}
+@keyframes side-in {
+  from {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
 }
 /* Reduced motion (a phone or computer setting): nothing slides, fades or moves, everywhere in the app.
    Loading spinners keep turning, slowly, so the app never looks frozen. */

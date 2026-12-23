@@ -1,5 +1,6 @@
 /** State for the Friends tab: your sharing settings, your friend list, and loaded friends' libraries. */
 import { AuthRequiredError } from '../auth/google';
+import { forgetFriendShelf } from '../shelf/kept';
 import { library } from '../store/library.svelte';
 import { todayIso } from '../types';
 import { NotSharedError, readSharedLibrary, type SharedLibrary } from './publicRead';
@@ -142,6 +143,7 @@ class Friends {
       await writeFriends(library.spreadsheetId, next);
       this.friends = next;
       delete this.libraries[code];
+      void forgetFriendShelf(code);
     });
   }
 }

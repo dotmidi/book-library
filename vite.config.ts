@@ -42,11 +42,18 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,wasm,webmanifest}'],
+        // The 3D bookcase (three.js) only for those who open it; kept for offline use from then on.
+        globIgnores: ['**/scene-*.js'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/privacy\.html$/],
         // Never cache Google or book-API responses: data must always be fresh.
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /\/assets\/scene-[\w-]+\.js$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: { cacheName: 'bookcase', expiration: { maxEntries: 2 } },
+          },
           {
             urlPattern: ({ url }) => url.hostname === 'covers.openlibrary.org' || url.hostname === 'books.google.com',
             handler: 'CacheFirst',

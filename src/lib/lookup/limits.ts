@@ -18,6 +18,8 @@ export const limits = {
   musicbrainz: limiter(1100),
   /** 60 a minute for the whole app. */
   discogs: limiter(1100),
+  /** Apple Books: about 20 a minute. */
+  apple: limiter(3100),
   openbd: limiter(500),
   ndl: limiter(1000),
   bnf: limiter(1000),

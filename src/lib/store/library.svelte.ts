@@ -31,7 +31,7 @@ import { isbn13to10 } from '../isbn';
 import { emptyBook, newId, todayIso, type Book } from '../types';
 import { withReadRules } from '../readStatus';
 import * as db from './db';
-import { applyOps, coalesce, type Op } from './ops';
+import { applyOps, coalesce, sameBooks, unsaved, type Op } from './ops';
 
 export type Phase = 'starting' | 'welcome' | 'connecting' | 'ready';
 
@@ -71,6 +71,8 @@ class Library {
   private booksSheetId: number | undefined;
   private flushTimer: ReturnType<typeof setTimeout> | undefined;
   private flushing = false;
+  /** Reading the sheet: changes are kept back until it's done, or the reading could miss them. */
+  private reading = 0;
   private lastFlush = 0;
   private retryDelay = 0;
   private hardErrors = 0;
@@ -113,6 +115,8 @@ class Library {
     await this.updatePending();
 
     if (getValidToken()) {
+      // The books kept on this device show straight away; the sheet catches up in the background.
+      if (cached) this.phase = 'ready';
       await this.connectAndLoad();
     } else if (cached) {
       this.phase = 'ready';
@@ -173,8 +177,10 @@ class Library {
   private async connectAndLoad() {
     this.connectError = '';
     if (this.phase !== 'ready') this.phase = 'connecting';
+    this.reading++;
+    this.refreshing = true;
     try {
-      const user = await getDriveUser();
+      const [user, conn] = await Promise.all([getDriveUser(), connectSpreadsheet()]);
       if (user) {
         if (this.user?.email && user.email && this.user.email !== user.email) {
           // A different Google account on this device: don't show the previous person's books.
@@ -186,14 +192,12 @@ class Library {
         this.user = user;
         if (user.email) setLoginHint(user.email);
       }
-      const conn = await connectSpreadsheet();
       this.justCreated = conn.created;
       if (conn.spreadsheetId !== this.spreadsheetId) this.booksSheetId = conn.booksSheetId;
       this.spreadsheetId = conn.spreadsheetId;
       await this.reload();
       this.phase = 'ready';
       await this.updatePending();
-      this.scheduleFlush(0);
     } catch (e) {
       if (e instanceof AuthRequiredError) {
         this.needsAuth = true;
@@ -202,17 +206,31 @@ class Library {
       }
       this.connectError = errorMessage(e);
       if (this.books.length) this.phase = 'ready';
+    } finally {
+      this.reading--;
+      this.refreshing = false;
+      this.scheduleFlush(0);
     }
   }
 
   private async reload() {
-    const res = await loadLibrary(this.spreadsheetId, this.booksSheetId);
+    // Changes already on their way to the sheet count too: the reading may be from just before them.
+    const before = await db.getOps(this.spreadsheetId);
+    this.reading++;
+    let res;
+    try {
+      res = await loadLibrary(this.spreadsheetId, this.booksSheetId);
+    } finally {
+      this.reading--;
+      if (this.pending) this.scheduleFlush(0);
+    }
     if (res.booksSheetId !== this.booksSheetId) {
       this.booksSheetId = res.booksSheetId;
       rememberBooksSheet(this.spreadsheetId, res.booksSheetId).catch(() => {});
     }
-    const ops = (await db.getOps(this.spreadsheetId)).map((q) => q.op);
-    this.books = applyOps(res.books, ops);
+    const books = applyOps(res.books, unsaved(before, await db.getOps(this.spreadsheetId)));
+    // Nothing new in the sheet: nothing to draw again.
+    if (!sameBooks(this.books, books)) this.books = books;
     this.warnings = res.warnings;
     this.lastSync = Date.now();
     await this.saveCacheNow();
@@ -430,7 +448,7 @@ class Library {
   }
 
   async flush(): Promise<void> {
-    if (this.flushing || !this.spreadsheetId || this.needsAuth || !this.online) return;
+    if (this.flushing || this.reading || !this.spreadsheetId || this.needsAuth || !this.online) return;
     if (this.booksSheetId === undefined) return;
     const run = async () => {
       this.flushing = true;

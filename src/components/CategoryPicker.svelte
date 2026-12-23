@@ -40,6 +40,7 @@
     font-weight: 600;
   }
   .chipbtn.on {
+    outline-color: var(--text);
     background: var(--primary);
     border-color: var(--primary);
     color: var(--primary-ink);

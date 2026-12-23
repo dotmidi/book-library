@@ -153,7 +153,6 @@
     font-weight: 500;
   }
   .row:hover {
-    border-color: transparent;
     background: var(--surface-2);
   }
   .row[aria-pressed='true'] {
@@ -195,8 +194,11 @@
     color: var(--muted);
   }
   .fold:hover {
-    border-color: transparent;
     color: var(--text);
+  }
+  .row:not(:focus-visible):hover,
+  .fold:not(:focus-visible):hover {
+    outline: none;
   }
   .chev {
     margin-left: auto;

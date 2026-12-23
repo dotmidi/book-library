@@ -2,7 +2,7 @@ import { roomy } from './layout.svelte';
 
 /** Tiny hash router (GitHub Pages has no server-side routing). */
 export interface Route {
-  name: 'library' | 'add' | 'series' | 'book' | 'edit' | 'new' | 'stats' | 'more' | 'import' | 'friends' | 'friend' | 'friendBook' | 'whatsnew' | 'preview' | 'notfound';
+  name: 'library' | 'add' | 'series' | 'book' | 'edit' | 'new' | 'stats' | 'shelf' | 'more' | 'import' | 'friends' | 'friend' | 'friendBook' | 'friendShelf' | 'whatsnew' | 'preview' | 'notfound';
   params: Record<string, string>;
   query: URLSearchParams;
 }
@@ -21,10 +21,12 @@ function parse(): Route {
   if (a === 'book' && b && !c) return { name: 'book', params: { id: b }, query };
   if (a === 'book' && b && c === 'edit') return { name: 'edit', params: { id: b }, query };
   if (a === 'preview' && !b) return { name: 'preview', params: {}, query };
+  if (a === 'shelf') return { name: 'shelf', params: {}, query };
   if (a === 'stats') return { name: 'stats', params: {}, query };
   if (a === 'friends' && !b) return { name: 'friends', params: {}, query };
   if (a === 'friends' && b && !c) return { name: 'friend', params: { code: b }, query };
   if (a === 'friends' && b && c === 'book' && parts[3]) return { name: 'friendBook', params: { code: b, id: parts[3] }, query };
+  if (a === 'friends' && b && c === 'shelf') return { name: 'friendShelf', params: { code: b }, query };
   if (a === 'more') return { name: 'more', params: {}, query };
   if (a === 'import') return { name: 'import', params: {}, query };
   if (a === 'whats-new') return { name: 'whatsnew', params: {}, query };

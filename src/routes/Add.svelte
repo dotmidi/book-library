@@ -219,6 +219,10 @@
     margin: 0.35rem 0 0;
   }
   /* Its own line under the message, starting where the message starts. */
+  .linkbtn:not(:focus-visible):hover {
+    outline: none;
+    text-decoration-thickness: 2px;
+  }
   .linkbtn {
     display: block;
     border: 0;

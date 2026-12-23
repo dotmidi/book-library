@@ -344,7 +344,7 @@
                 </button>
                 {#if on && s === 'Read'}
                   <!-- The date picker sits in the pill: a calendar icon with the real (invisible) date field on top of it. -->
-                  <span class="cal">
+                  <span class="cal pill">
                     <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" /></svg>
                     <input
                       type="date"

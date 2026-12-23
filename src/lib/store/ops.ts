@@ -87,3 +87,16 @@ export function applyOps(books: Book[], ops: Op[]): Book[] {
   }
   return out;
 }
+
+/** Changes from before a reading of the sheet and the ones waiting after it, each once, oldest first. */
+export function unsaved(before: { seq?: number; op: Op }[], after: { seq?: number; op: Op }[]): Op[] {
+  const waiting = new Set(after.map((q) => q.seq));
+  return [...before.filter((q) => !waiting.has(q.seq)), ...after].map((q) => q.op);
+}
+
+/** The same books in the same order, with nothing changed about them. */
+export function sameBooks(a: Book[], b: Book[]): boolean {
+  const same = (x: unknown, y: unknown) =>
+    Array.isArray(x) && Array.isArray(y) ? x.length === y.length && x.every((v, i) => v === y[i]) : x === y;
+  return a.length === b.length && a.every((x, i) => (Object.keys(b[i]) as (keyof Book)[]).every((k) => same(x[k], b[i][k])));
+}
