@@ -38,7 +38,7 @@ Type a title (for example *Horimiya* or *Harry Potter*) and tap **Look up**.
 
 - Results come from Google Books, Open Library and MusicBrainz, best match first, English editions first. Each one
   shows a tag (**Book**, **CD**, **Vinyl**…) and whether it's already **In your collection**.
-- **A series shows as one row** per language, with how many volumes you have. Tap it to see every volume:
+- **A series shows as one row** per language, with the manga and the light novel apart, and with how many volumes you have. Tap it to see every volume:
   - volumes you already have (in any edition or language) are marked and can't be ticked;
   - tick the ones you want, or tap **Select all missing**, then **Add**;
   - they're saved straight away, and **Undo** in the message at the bottom takes them out again.
@@ -66,9 +66,10 @@ Type the ISBN (the 10 or 13-digit number above or below the barcode) and press *
 
 ### If it isn't found
 
-Many Dutch and Turkish books aren't in the online databases. You'll see **"We couldn't find details for this
-barcode"**. Then either:
+Many Dutch and Turkish books aren't in the online databases. You'll see **"No details found"**. Then either:
 
+- A volume of a series you have: pick the series and number under **Volume of…** and tap **Save**. The app fills them in
+  when it can tell, for example right after another volume.
 - Tap **Fill in details**, type the title and author, and tap **Save**. Only the title is needed.
 - Or tap **Save with ISBN only** and fill it in later. It gets a yellow **Needs details** label.
 
@@ -83,7 +84,7 @@ If you scan something that's already in your library, the app says so. Tap **Add
 ### CDs and vinyl
 
 Scan the barcode on a CD or record the same way. It's looked up in MusicBrainz, a free music database, and gets the
-category **CD** (or **Vinyl** when MusicBrainz says so). Books get the category **Book** automatically; you can change
+category **CD** (or **Vinyl** when MusicBrainz says so). Books get **Novel**, **Manga** or **Comic** when the app can tell, otherwise **Book**; you can change
 it to Manga, Novel and so on. If a barcode isn't a book, CD or record the app knows (single comic issues, for example),
 the app says so.
 

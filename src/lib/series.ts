@@ -68,12 +68,39 @@ export function titleKind(title: string): EditionKind {
 /** Publishers' light-novel imprints (Yen Press's manga is "Yen Press", its novels "Yen On"). */
 const NOVEL_IMPRINT = /\byen on\b|j-novel|\bairship\b|cross infinite world/i;
 
+/** What a search result is when its title or publisher says so: one row each in the title search. */
+export type Edition = EditionKind | 'comic';
+
+/**
+ * Light novel, manga or comic, from the title ("(Light Novel)", "- manga"), Open Library's
+ * title for the work ("薬屋のひとりごと (light novel)"), then the publisher. '' when nothing says.
+ */
+export function editionOf(b: { title: string; subtitle?: string; workTitle?: string; publisher?: string }): Edition {
+  for (const text of [[b.title, b.subtitle].filter(Boolean).join(' '), b.workTitle ?? '']) {
+    const kind = titleKind(text);
+    if (kind) return kind;
+    if (/\blight novel\b/i.test(text)) return 'novel';
+    if (/\s[-–—]\s*manga\b/i.test(text)) return 'manga';
+    if (/[(\[]\s*comic\s*[)\]]/i.test(text)) return 'comic';
+  }
+  if (NOVEL_IMPRINT.test(b.publisher ?? '')) return 'novel';
+  // "Square Enix Manga & Books" makes both.
+  return /\bmanga\b(?!\s*(?:&|and)\s*books)/i.test(b.publisher ?? '') ? 'manga' : '';
+}
+
+/** What a book itself says it is: the note in its title, its category, then its publisher. '' when none does. */
+export function knownKind(book: Pick<Book, 'title' | 'category' | 'publisher'>): EditionKind {
+  const kind = titleKind(book.title);
+  if (kind) return kind;
+  if (/graphic novel|comic|manga/i.test(book.category)) return 'manga';
+  if (/novel/i.test(book.category)) return 'novel';
+  const edition = editionOf({ title: '', publisher: book.publisher });
+  return edition === 'comic' ? 'manga' : edition;
+}
+
 /** Is this book a (light) novel rather than manga/comics? */
 export function isNovel(book: Pick<Book, 'title' | 'category' | 'publisher'>): boolean {
-  const kind = titleKind(book.title);
-  if (kind) return kind === 'novel';
-  if (/graphic novel|comic|manga/i.test(book.category)) return false;
-  return /novel/i.test(book.category) || NOVEL_IMPRINT.test(book.publisher);
+  return knownKind(book) === 'novel';
 }
 
 /** Matching key: case/accents/punctuation-insensitive, ignores a leading "The". */
@@ -127,6 +154,21 @@ export function groupSeries(books: Book[]): Map<string, SeriesGroup> {
   // A lone "Bless 3" isn't evidence of a series; "Bless 1" + "Bless 3" is.
   for (const g of groups.values()) if (g.volumes.size >= 2) g.confirmed = true;
   return groups;
+}
+
+const CATEGORY: Record<Exclude<Edition, ''>, string> = { novel: 'Novel', manga: 'Manga', comic: 'Comic' };
+
+/**
+ * A looked-up book's category when no source gave one: what its title or publisher says it is,
+ * else what all the other volumes of its series in the library are. '' when neither tells.
+ */
+export function categoryFor(b: Pick<Book, 'title' | 'subtitle' | 'publisher'>, books: Book[]): string {
+  const edition = editionOf(b);
+  if (edition) return CATEGORY[edition];
+  const p = parseVolume(b.title);
+  const others = p ? [...(groupSeries(books).get(seriesKey(p.base))?.volumes.values() ?? [])].flat() : [];
+  const categories = new Set(others.map((x) => x.category));
+  return categories.size === 1 ? [...categories][0] : '';
 }
 
 /** The series a book belongs to, if any. */

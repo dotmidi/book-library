@@ -10,11 +10,25 @@ import { limits } from './limits';
 const DAY = 24 * 3600 * 1000;
 const inFlight = new Map<string, Promise<string>>();
 
+/** Library records quote their summaries and say where they come from: '"A story."--Provided by publisher.' */
+const QUOTED = /^"([\s\S]+)"\s*--\s*([^"\n]{0,40})$/;
+const PUBLISHER = /^(?:|provided by (?:the )?publisher|from publisher|publisher(?:'s description)?|(?:page \d+ of |back )cover|amazon\.com)\.?$/i;
+/** Quoted from the book's own small print: not what it's about. */
+const SMALL_PRINT = /^(?:colophon|t\.?\s?p\.?|title page|copyright page|verso)/i;
+
+export function withoutSource(text: string): string {
+  const m = QUOTED.exec(text);
+  if (!m) return text.replace(/\s*--\s*$/, '');
+  if (SMALL_PRINT.test(m[2])) return '';
+  // A review's quote keeps its name: '"A triumph."--The Guardian'.
+  return PUBLISHER.test(m[2].trim()) ? m[1].trim() : text;
+}
+
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 /** Descriptions come as light HTML or Markdown-ish text: keep paragraphs and line breaks, drop the rest. */
 export function cleanSummary(raw: string): string {
-  return (
+  return withoutSource(
     raw
       .replace(/\r\n?/g, '\n')
       // Open Library: everything after a "---" line is a list of related editions ("See also").
@@ -36,7 +50,7 @@ export function cleanSummary(raw: string): string {
       .replace(/[ \t]+/g, ' ')
       .replace(/ *\n */g, '\n')
       .replace(/\n{3,}/g, '\n\n')
-      .trim()
+      .trim(),
   );
 }
 
@@ -68,7 +82,7 @@ async function fromOpenLibrary(isbn13: string): Promise<string> {
   const res = await limits.openLibrary.fetch(`https://openlibrary.org/isbn/${isbn13}.json`);
   if (!res.ok) return '';
   const edition = (await res.json()) as { description?: OLText; works?: { key: string }[] };
-  if (olText(edition.description)) return olText(edition.description);
+  if (cleanSummary(olText(edition.description))) return olText(edition.description);
   const work = edition.works?.[0]?.key;
   if (!work) return '';
   const w = await limits.openLibrary.fetch(`https://openlibrary.org${work}.json`);

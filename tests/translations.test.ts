@@ -20,6 +20,9 @@ vi.mock('../src/lib/lookup/seriesInfo', async (orig) => {
   };
 });
 
+// No lookups here: these books are all manga.
+vi.mock('../src/lib/lookup/bookKind.svelte', () => ({ kindsOf: () => () => 'manga', learnKinds: async () => undefined }));
+
 const { translationsOf } = await import('../src/lib/lookup/translations');
 
 let n = 0;

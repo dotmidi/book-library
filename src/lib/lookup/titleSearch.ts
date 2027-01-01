@@ -8,7 +8,7 @@ import { fold } from '../search';
 import { isValidIsbn13, isbn10to13, isValidIsbn10 } from '../isbn';
 import { languageName } from '../languages';
 import { coverUrlFromId } from './openlibrary';
-import { extractYear } from './provider';
+import { extractYear, pageCount } from './provider';
 import { limits } from './limits';
 
 
@@ -67,7 +67,7 @@ export function mapOLSearch(docs: OLDoc[] | undefined): BookMetadata[] {
       authors: d.author_name ?? [],
       publisher: d.publisher?.[0] ?? '',
       year: d.first_publish_year ?? null,
-      pages: d.number_of_pages_median ?? null,
+      pages: pageCount(d.number_of_pages_median),
       language: d.language?.length === 1 ? languageName(d.language[0]) : '',
       cover_url: coverUrlFromId(d.cover_i),
     };
@@ -115,7 +115,7 @@ async function googleSearch(title: string, author: string, apiKey: string): Prom
     authors: v.authors ?? [],
     publisher: v.publisher ?? '',
     year: extractYear(v.publishedDate),
-    pages: v.pageCount || null,
+    pages: pageCount(v.pageCount),
     language: v.language ? languageName(v.language) : '',
     cover_url: (v.imageLinks?.thumbnail ?? '').replace(/^http:/, 'https:').replace(/&edge=curl/, ''),
   }));

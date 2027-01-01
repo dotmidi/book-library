@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { containsPhrases, creatorBonus, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, inLanguage, mergeResults, ofKind, popularityStep, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
+import { containsPhrases, creatorBonus, dropGuesses, exactQuery, looksLikeCode, mapGoogle, mapMusicBrainzSearch, mapOpenLibrary, matchScore, inLanguage, mergeResults, ofKind, popularityStep, quotedPhrases, type TitleResult } from '../src/lib/lookup/findByTitle';
 
 const r = (over: Partial<TitleResult>): TitleResult => ({
   key: over.isbn13 || over.barcode || Math.random().toString(),
@@ -167,6 +167,23 @@ describe('quoted words and the kind filter', () => {
     expect([book, cd, lp].filter((x) => ofKind(x, 'cds'))).toEqual([cd]);
     expect([book, cd, lp].filter((x) => ofKind(x, 'vinyl'))).toEqual([lp]);
     expect([book, cd, lp].filter((x) => ofKind(x, 'all'))).toHaveLength(3);
+  });
+});
+
+describe('titles Google guesses at (#21)', () => {
+  it('asks for the exact name, without the volume; not for one word or text already in quotes', () => {
+    expect(exactQuery('Şifacı Günceleri')).toBe('"Şifacı Günceleri"');
+    expect(exactQuery('Şifacı Günceleri 3')).toBe('"Şifacı Günceleri"');
+    expect(exactQuery('Dune')).toBe('');
+    expect(exactQuery('"Şifacı Günceleri"')).toBe('');
+  });
+
+  it("drops Google's books that share no word, once something really matches", () => {
+    const healer = r({ title: 'Raven Chronicles #6: The Healer', language: 'English' });
+    const turkish = r({ title: 'Sifaci Günceleri 2', language: 'Turkish' });
+    const byOtherTitle = r({ source: 'openlibrary', title: 'The Apothecary Diaries 1' });
+    expect(dropGuesses('Şifacı Günceleri', [healer, turkish, byOtherTitle])).toEqual([turkish, byOtherTitle]);
+    expect(dropGuesses('Kusuriya no Hitorigoto', [byOtherTitle, healer])).toHaveLength(2);
   });
 });
 

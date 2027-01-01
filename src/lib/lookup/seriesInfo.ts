@@ -8,7 +8,7 @@
  * match lots of unrelated books and even other series with the same name.
  */
 import { config } from '../config';
-import { parseVolume, seriesKey, titleKind, type EditionKind } from '../series';
+import { editionOf, parseVolume, seriesKey, type EditionKind } from '../series';
 import { limits } from './limits';
 import { getLookup, putLookup } from '../store/db';
 
@@ -18,8 +18,10 @@ export interface SeriesCandidate {
   format: string;
   status: string;
   volumes: number | null;
-  /** Authors/artists credited on AniList. */
+  /** Authors/artists credited on AniList, also as written in their own language. */
   staff: string[];
+  /** Every name AniList has for it: English, romaji, and what it's called in other countries ("Şifacı Günceleri"). */
+  names?: string[];
 }
 
 export interface VolumeInfo {
@@ -33,11 +35,12 @@ export interface VolumeInfo {
 
 interface AniListMedia {
   id: number;
-  title?: { english?: string | null; romaji?: string | null };
+  title?: { english?: string | null; romaji?: string | null; native?: string | null };
+  synonyms?: string[] | null;
   format?: string;
   status?: string;
   volumes?: number | null;
-  staff?: { nodes?: { name?: { full?: string | null } }[] };
+  staff?: { nodes?: { name?: { full?: string | null; native?: string | null } }[] };
 }
 
 export function mapAniList(media: AniListMedia[]): SeriesCandidate[] {
@@ -47,19 +50,63 @@ export function mapAniList(media: AniListMedia[]): SeriesCandidate[] {
     format: m.format ?? '',
     status: m.status ?? '',
     volumes: m.volumes ?? null,
-    staff: (m.staff?.nodes ?? []).map((n) => n.name?.full ?? '').filter(Boolean),
+    staff: (m.staff?.nodes ?? []).flatMap((n) => [n.name?.full ?? '', n.name?.native ?? '']).filter(Boolean),
+    names: [m.title?.english, m.title?.romaji, m.title?.native, ...(m.synonyms ?? [])].filter((n): n is string => !!n),
   }));
 }
 
-export async function searchAniList(name: string): Promise<SeriesCandidate[]> {
-  const query = `query($s:String){Page(perPage:6){media(search:$s,type:MANGA){id title{english romaji} format status volumes staff(perPage:4){nodes{name{full}}}}}}`;
+const MEDIA = 'id title{english romaji native} synonyms format status volumes staff(perPage:4){nodes{name{full native}}}';
+
+async function askAniList<T>(query: string, s: string): Promise<T | undefined> {
   const res = await limits.anilist.fetch('https://graphql.anilist.co', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ query, variables: { s: name } }),
+    body: JSON.stringify({ query, variables: { s } }),
   });
-  const json = (await res.json()) as { data?: { Page?: { media?: AniListMedia[] } } };
-  return mapAniList(json.data?.Page?.media ?? []);
+  return ((await res.json()) as { data?: T }).data;
+}
+
+/** AniList knows the series by exactly this name, in any language. */
+export function hasName(c: SeriesCandidate, name: string): boolean {
+  const key = seriesKey(name);
+  return [c.title, ...(c.names ?? [])].some((n) => seriesKey(n) === key);
+}
+
+/**
+ * Series by name. AniList's own search misses some of the names it lists ("Şifacı Günceleri"
+ * finds nothing), so when nothing has this name the author's series are looked through as well.
+ */
+export async function searchAniList(name: string, author = ''): Promise<SeriesCandidate[]> {
+  const page = await askAniList<{ Page?: { media?: AniListMedia[] } }>(`query($s:String){Page(perPage:6){media(search:$s,type:MANGA){${MEDIA}}}}`, name);
+  const found = mapAniList(page?.Page?.media ?? []);
+  if (!author || found.some((c) => hasName(c, name))) return found;
+  const staff = await askAniList<{ Staff?: { staffMedia?: { nodes?: AniListMedia[] } } | null }>(
+    `query($s:String){Staff(search:$s){staffMedia(type:MANGA,perPage:25,sort:POPULARITY_DESC){nodes{${MEDIA}}}}}`,
+    author,
+  ).catch(() => undefined); // 404: an author AniList doesn't know.
+  const theirs = mapAniList(staff?.Staff?.staffMedia?.nodes ?? []).filter((c) => hasName(c, name));
+  return [...theirs, ...found];
+}
+
+export interface NamedSeries {
+  /** The name as AniList spells it: "Şifacı Günceleri" for Google's "Sifaci Günceleri". */
+  name: string;
+  /** '' when there's both a light novel and a manga by this name. */
+  kind: EditionKind;
+}
+
+const accents = (s: string) => (s.match(/(?![a-z])\p{L}/giu) ?? []).length;
+
+/** The series with exactly this name by one of these authors, or null. */
+export async function seriesNamed(name: string, authors: string[]): Promise<NamedSeries | null> {
+  if (!authors.length) return null;
+  const same = (await searchAniList(name, authors[0])).filter((c) => hasName(c, name));
+  if (!same.some((c) => c.staff.some((s) => authors.some((a) => samePerson(s, a))))) return null;
+  const key = seriesKey(name);
+  // Only missing accents are put right; otherwise the book's own spelling stays.
+  const best = same.flatMap((c) => c.names ?? []).filter((n) => seriesKey(n) === key).sort((a, b) => accents(b) - accents(a))[0];
+  const novels = same.filter((c) => c.format === 'NOVEL').length;
+  return { name: best && accents(best) > accents(name) ? best : name, kind: !novels ? 'manga' : novels === same.length ? 'novel' : '' };
 }
 
 /** Same person, ignoring case, accents and name order ("Yukino Sonoyama" = "Sonoyama Yukino"). */
@@ -74,9 +121,11 @@ export function samePerson(a: string, b: string): boolean {
  */
 export function pickCandidate(cands: SeriesCandidate[], name: string, preferNovel: boolean, author = ''): SeriesCandidate | null {
   const key = seriesKey(name);
-  const sameName = cands.filter((c) => seriesKey(c.title) === key || seriesKey(c.title).startsWith(key) || key.startsWith(seriesKey(c.title)));
+  const sameName = cands.filter((c) => hasName(c, name) || seriesKey(c.title).startsWith(key) || key.startsWith(seriesKey(c.title)));
   // An exact name beats a spin-off that starts with it ("86—EIGHTY-SIX Alter").
-  const exact = sameName.filter((c) => seriesKey(c.title) === key);
+  // Its title first: the Bakemonogatari novel is "Monster Tale" in English, the manga is just "Bakemonogatari".
+  const titled = sameName.filter((c) => seriesKey(c.title) === key);
+  const exact = titled.length ? titled : sameName.filter((c) => hasName(c, name));
   let pool = exact.length ? exact : sameName.length ? sameName : cands.slice(0, 1);
   const byAuthor = author ? pool.filter((c) => c.staff.some((s) => samePerson(s, author))) : [];
   if (byAuthor.length) pool = byAuthor;
@@ -89,6 +138,7 @@ interface GBItem {
   volumeInfo?: {
     title?: string;
     subtitle?: string;
+    publisher?: string;
     language?: string;
     publishedDate?: string;
     imageLinks?: { thumbnail?: string };
@@ -112,8 +162,8 @@ export function mapVolumes(name: string, items: GBItem[], lang = '', kind: Editi
     if (lang && v.language && v.language !== lang) continue;
     const full = [v.title, v.subtitle].filter(Boolean).join(' ');
     // A light novel's shelf shouldn't show the manga adaptation's covers, and vice versa.
-    const itsKind = titleKind(full);
-    if (kind && itsKind && itsKind !== kind) continue;
+    const itsKind = editionOf({ title: full, publisher: v.publisher });
+    if (kind && itsKind && (itsKind === 'novel') !== (kind === 'novel')) continue;
     const p = parseVolume(v.title) ?? parseVolume(full);
     if (!p || seriesKey(p.base) !== key) continue;
     const info: VolumeInfo = {
@@ -225,14 +275,14 @@ const DAY = 24 * 3600 * 1000;
 
 /** AniList + Google Books facts for a series, cached on this device (two weeks; a day if nothing was found). */
 export async function seriesFacts(name: string, language: string, author = '', kind: EditionKind = '', force = false): Promise<SeriesFacts> {
-  const cacheKey = `series7:${seriesKey(name)}:${language}:${seriesKey(author)}:${kind}`;
+  const cacheKey = `series9:${seriesKey(name)}:${language}:${seriesKey(author)}:${kind}`;
   if (!force) {
     const c = (await getLookup(cacheKey)) as unknown as { facts?: SeriesFacts } | undefined;
     const maxAge = c?.facts?.volumes.length ? 14 * DAY : DAY;
     if (c?.facts && Date.now() - c.facts.at < maxAge) return c.facts;
   }
   const [candidates, volumes] = await Promise.all([
-    searchAniList(name).catch(() => [] as SeriesCandidate[]),
+    searchAniList(name, author).catch(() => [] as SeriesCandidate[]),
     searchVolumes(name, language, author, kind).catch(() => new Map<number, VolumeInfo>()),
   ]);
   const facts: SeriesFacts = { candidates, volumes: [...volumes.entries()], at: Date.now() };

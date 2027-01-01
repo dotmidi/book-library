@@ -6,7 +6,7 @@ import { isValidIsbn10, isValidIsbn13, isbn10to13 } from '../isbn';
 import { languageName } from '../languages';
 import { guessLanguage } from '../isbnRegion';
 import { coverUrlFromId } from './openlibrary';
-import { extractYear } from './provider';
+import { extractYear, pageCount } from './provider';
 import { limits } from './limits';
 import { LANGUAGE_ORDER } from './findByTitle';
 import type { Book } from '../types';
@@ -70,7 +70,7 @@ export function mapEditions(entries: OLEdition[] | undefined): Edition[] {
       title: e.title ?? '',
       publisher: e.publishers?.[0] ?? '',
       year: extractYear(e.publish_date),
-      pages: e.number_of_pages || null,
+      pages: pageCount(e.number_of_pages),
       // Not recorded: guessed from the ISBN (978-4… Japanese, 978-1… English).
       language: e.languages?.[0]?.key ? languageName(e.languages[0].key) : guessLanguage(isbn13),
       cover_url: coverUrlFromId(e.covers?.find((c) => c > 0)),

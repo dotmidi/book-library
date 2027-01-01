@@ -4,7 +4,8 @@ import { emptyBook, type Book, type BookMetadata } from '../types';
 import { lookupIsbn, type LookupOutcome } from './chain';
 import { GoogleBooksProvider } from './googlebooks';
 import { OpenLibraryProvider } from './openlibrary';
-import type { MetadataProvider } from './provider';
+import { pageCount, type MetadataProvider } from './provider';
+import { withoutSource } from './summary';
 import { OpenBDProvider } from './openbd';
 import { NdlProvider } from './ndl';
 import { BnfProvider } from './bnf';
@@ -13,7 +14,7 @@ import { lookupMusic } from './musicbrainz';
 import { lookupDiscogsBarcode } from './discogs';
 import { searchByTitle } from './titleSearch';
 import { guessLanguage } from '../isbnRegion';
-import { normalizeVolume } from '../volume';
+import { normalizeMusicVolume, normalizeVolume } from '../volume';
 import { defaultCategory } from '../categories';
 import { findCover } from './covers';
 
@@ -39,10 +40,16 @@ export function defaultProviders(): MetadataProvider[] {
 let providers: MetadataProvider[] | null = null;
 const NOT_FOUND_TTL = 24 * 60 * 60 * 1000;
 
+/** Answers kept on this device from before these were tidied. */
+function tidy(m: BookMetadata): BookMetadata {
+  const out = m.barcode ? normalizeMusicVolume(m) : normalizeVolume(m);
+  return { ...out, pages: pageCount(out.pages), summary: withoutSource(out.summary ?? '') };
+}
+
 async function cached(key: string, force: boolean | undefined, run: () => Promise<LookupOutcome>): Promise<LookupOutcome> {
   if (!force) {
     const c = await getLookup(key);
-    if (c && (c.metadata || Date.now() - c.at < NOT_FOUND_TTL)) return { metadata: c.metadata, sources: c.sources, errors: [] };
+    if (c && (c.metadata || Date.now() - c.at < NOT_FOUND_TTL)) return { metadata: c.metadata && tidy(c.metadata), sources: c.sources, errors: [] };
   }
   const out = await run();
   // Don't remember "not found" if it was really "couldn't reach anything".
@@ -78,14 +85,14 @@ export async function lookupBarcode(barcode: string, opts: { force?: boolean; si
     const errors: LookupOutcome['errors'] = [];
     try {
       const metadata = await lookupMusic(barcode, opts.signal);
-      if (metadata) return { metadata, sources: ['MusicBrainz'], errors };
+      if (metadata) return { metadata: normalizeMusicVolume(metadata), sources: ['MusicBrainz'], errors };
     } catch (e) {
       errors.push({ provider: 'MusicBrainz', message: (e as Error).message });
     }
     if (opts.signal?.aborted) return { metadata: null, sources: [], errors };
     try {
       const metadata = await lookupDiscogsBarcode(barcode, opts.signal);
-      if (metadata) return { metadata, sources: ['Discogs'], errors: [] };
+      if (metadata) return { metadata: normalizeMusicVolume(metadata), sources: ['Discogs'], errors: [] };
     } catch (e) {
       errors.push({ provider: 'Discogs', message: (e as Error).message });
     }

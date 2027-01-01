@@ -1,6 +1,6 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
-import { extractYear, type MetadataProvider } from './provider';
+import { extractYear, pageCount, type MetadataProvider } from './provider';
 import { limits } from './limits';
 import { cleanSummary } from './summary';
 
@@ -35,7 +35,7 @@ export function mapGoogleBooks(isbn13: string, items: { volumeInfo?: GBVolumeInf
     authors: (v.authors ?? []).map((a) => a.trim()).filter(Boolean),
     publisher: v.publisher?.trim() ?? '',
     year: extractYear(v.publishedDate),
-    pages: v.pageCount || null,
+    pages: pageCount(v.pageCount),
     language: v.language ? languageName(v.language) : '',
     cover_url: thumb,
     summary: v.description ? cleanSummary(v.description) : '',

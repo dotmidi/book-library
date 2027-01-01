@@ -20,12 +20,15 @@ import { getDriveUser } from '../google/drive';
 import { connectSpreadsheet, LayoutChangedError, loadLibrary, rememberBooksSheet, writePlan } from '../sheets/backend';
 import { changedFields } from '../sheets/mapping';
 import { sameBarcode } from '../barcode';
-import { groupSeries, parseVolume, sameVolumeTitle, seriesKey } from '../series';
+import { editionOf, groupSeries, parseVolume, sameVolumeTitle, seriesKey } from '../series';
 import { formatVolume } from '../volume';
 import { splitParallelTitle } from '../titles';
 import { defaultCategory } from '../categories';
 import { findCover } from '../lookup/covers';
 import { paperbackFor } from '../lookup/paperback';
+import { lightNovels } from '../lookup/bookKind.svelte';
+import { seriesNamed } from '../lookup/seriesInfo';
+import { fillBlanks, lookupBook } from '../lookup/service';
 import { onWishlist } from '../borrow';
 import { isbn13to10 } from '../isbn';
 import { emptyBook, newId, todayIso, type Book } from '../types';
@@ -327,6 +330,60 @@ class Library {
       if (group) title = formatVolume(group.name, p.volume);
     }
     return { title, title_en };
+  }
+
+  /** Volumes just added from a series list: year, publisher, pages… from their ISBN, in the background. */
+  async fillDetails(ids: string[]) {
+    for (const id of ids) {
+      const isbn13 = this.get(id)?.isbn13;
+      if (!isbn13) continue;
+      const { metadata } = await lookupBook(isbn13).catch(() => ({ metadata: null }));
+      const now = this.get(id);
+      if (metadata && now) await this.update(id, fillBlanks(now, metadata));
+    }
+  }
+
+  private toSort: string[] = [];
+  private sortTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** A scanned volume filled in automatically: its category and series name are checked once the scanning pauses. */
+  sortLater(id: string) {
+    const b = this.get(id);
+    if (!b?.isbn13 || editionOf(b) || !parseVolume(b.title)) return;
+    this.toSort.push(id);
+    clearTimeout(this.sortTimer);
+    this.sortTimer = setTimeout(() => void this.sortVolumes(), 3000);
+  }
+
+  /**
+   * "Novel" for the ones Open Library knows as light novels; "Title 1" is then a first volume, before there's
+   * a series to tell. For a series new to the library AniList says more: the name with its accents
+   * ("Sifaci Günceleri 2" → "Şifacı Günceleri, Vol. 2"), and manga when there's no novel by that name.
+   */
+  private async sortVolumes() {
+    const before = this.toSort.splice(0).flatMap((id) => this.get(id) ?? []).map((b) => $state.snapshot(b) as Book);
+    const novels = await lightNovels(before);
+    const batch = new Set(before.map((b) => b.id));
+    const named = new Map<string, Awaited<ReturnType<typeof seriesNamed>>>();
+    for (const b of before) {
+      const p = parseVolume(b.title);
+      if (!p) continue;
+      const key = seriesKey(p.base);
+      const others = [...(groupSeries(this.books).get(key)?.volumes.values() ?? [])].flat().some((x) => !batch.has(x.id));
+      if (!others && !named.has(key)) named.set(key, await seriesNamed(p.base, b.authors).catch(() => null));
+      const series = others ? null : named.get(key);
+      const novel = novels.has(b.id);
+      const patch: Partial<Book> = {};
+      if (novel) patch.category = 'Novel';
+      else if (series?.kind && b.category === 'Book') patch.category = series.kind === 'novel' ? 'Novel' : 'Manga';
+      const plain = !p.strong && !p.to && /\d$/.test(b.title);
+      if (plain && (series || (novel && p.volume === 1))) patch.title = formatVolume(series?.name ?? p.base, p.volume);
+      else if (series && b.title.startsWith(p.base)) patch.title = series.name + b.title.slice(p.base.length);
+      const now = this.get(b.id);
+      // Changed by hand in the meantime: left alone.
+      if (!now || now.category !== b.category || now.title !== b.title) continue;
+      if ((patch.category ?? b.category) !== b.category || (patch.title ?? b.title) !== b.title) await this.update(b.id, patch);
+    }
   }
 
   /** Books without a cover: look for one once per session, in the background, and save it to the sheet. */

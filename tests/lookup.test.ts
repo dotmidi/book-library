@@ -121,6 +121,10 @@ describe('provider response mapping', () => {
     expect(m).toEqual({ ...FULL, isbn10: '0140328726', subtitle: '' });
   });
 
+  it("takes Open Library's \"1 page\" as not known", () => {
+    expect(mapOpenLibrary(ISBN, { title: 'x', number_of_pages: 1 })?.pages).toBeNull();
+  });
+
   it('rebuilds an Open Library cover URL from the cover id if needed', () => {
     const m = mapOpenLibrary(ISBN, { title: 'x', cover: { medium: 'https://covers.openlibrary.org/b/isbn/123-M.jpg' } }, { details: { covers: [-1, 42] } });
     expect(m?.cover_url).toBe('https://covers.openlibrary.org/b/id/42-M.jpg');

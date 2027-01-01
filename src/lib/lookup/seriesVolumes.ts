@@ -12,6 +12,7 @@ import { formatVolume } from '../volume';
 import { isValidIsbn13 } from '../isbn';
 import { coverUrlFromId } from './openlibrary';
 import { limits } from './limits';
+import { editionOf } from '../series';
 import { pickCandidate, seriesFacts, type SeriesCandidate } from './seriesInfo';
 import type { SeriesResult } from './seriesResults';
 
@@ -84,21 +85,25 @@ async function openLibrarySeries(s: SeriesResult): Promise<PickVolume[]> {
   return mapOLSeriesBooks(s.olKey, ((await res.json()) as { docs?: OLSeriesDoc[] }).docs ?? []);
 }
 
+const coverOf = (x: { cover?: string; cover_url?: string } | undefined) => x?.cover_url || x?.cover || '';
+
 async function numberedSeries(s: SeriesResult): Promise<SeriesVolumes> {
   const author = s.authors[0] ?? '';
-  const facts = await seriesFacts(s.name, s.language || 'English', author).catch(() => null);
-  const candidate = facts ? pickCandidate(facts.candidates, s.name, false, author) : null;
+  const facts = await seriesFacts(s.name, s.language || 'English', author, s.edition === 'comic' ? 'manga' : s.edition).catch(() => null);
+  const candidate = facts ? pickCandidate(facts.candidates, s.name, s.edition === 'novel', author) : null;
   const known = new Map(facts?.volumes ?? []);
   const highest = Math.max(0, candidate?.volumes ?? 0, ...known.keys(), ...s.found.map((f) => f.n));
   const volumes: PickVolume[] = [];
   for (let n = 1; n <= highest; n++) {
     const v = known.get(n);
     const f = s.found.find((x) => x.n === n)?.result;
+    // In a manga or light novel row, a result that doesn't say which it is comes second.
+    const [a, b] = s.edition && f && !editionOf(f) ? [v, f] : [f, v];
     volumes.push({
       n,
       title: formatVolume(s.name, n),
-      isbn13: f?.isbn13 || v?.isbn13 || '',
-      cover: f?.cover_url || v?.cover || '',
+      isbn13: a?.isbn13 || b?.isbn13 || '',
+      cover: coverOf(a) || coverOf(b),
       upcoming: v && isUpcoming(v.published) ? v.published : '',
     });
   }

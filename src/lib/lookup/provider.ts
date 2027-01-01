@@ -59,10 +59,15 @@ export function catalogueName(raw: string, eastern = false): string {
   return s.trim();
 }
 
+/** A source's page count; 0 and 1 are placeholders for "not known" (Open Library has many "1 page" books). */
+export function pageCount(n: number | null | undefined): number | null {
+  return n && n > 1 ? n : null;
+}
+
 /** Page count out of "1 vol. (282 p.)", "372p", "xii, 290 pages". */
 export function extractPages(s: unknown): number | null {
   const m = /(\d{1,5})\s*(?:p\b|p\.|pages|ページ)/i.exec(String(s ?? ''));
-  return m ? Number(m[1]) : null;
+  return m ? pageCount(Number(m[1])) : null;
 }
 
 /** Pull a 4-digit year out of "October 1, 1988", "1988-10", "c1988"… */

@@ -64,6 +64,32 @@ describe('groupResults', () => {
     expect((items[2] as SeriesResult).language).toBe('Turkish');
   });
 
+  const rows = (items: ReturnType<typeof groupResults>) => items.map((x) => (x.kind === 'series' ? [x.name, x.edition, x.found.map((f) => f.n)] : x.result.title));
+
+  it('manga and light novel get a row each; volumes that could be either are left out', () => {
+    const items = groupResults([
+      r({ source: 'openlibrary', title: 'The Apothecary Diaries 1', workTitle: '薬屋のひとりごと (light novel)', publisher: 'J-Novel Club', language: 'English' }),
+      r({ title: 'The Apothecary Diaries 01 (Manga)', language: 'English' }),
+      r({ source: 'openlibrary', title: 'The Apothecary Diaries 07', workTitle: '薬屋のひとりごと 7', publisher: 'Square Enix', language: 'English' }),
+      r({ title: 'The Apothecary Diaries 10 (Light Novel)', language: 'English' }),
+      r({ title: 'The Apothecary Diaries, Vol. 2', language: 'English' }),
+    ]);
+    expect(rows(items)).toEqual([['The Apothecary Diaries', 'novel', [1, 10]], ['The Apothecary Diaries', 'manga', [1, 7]]]);
+  });
+
+  it('volumes that do not say join the only edition there is, but never a comic', () => {
+    expect(rows(groupResults([r({ title: 'Horimiya, Vol. 1' }), r({ title: 'Horimiya, Vol. 2 (manga)' })]))).toEqual([['Horimiya', 'manga', [1, 2]]]);
+    expect(rows(groupResults([r({ title: 'Percy Jackson, Vol. 1' }), r({ title: 'Percy Jackson, Vol. 1 (comic)' })]))).toEqual([
+      ['Percy Jackson', '', [1]],
+      ['Percy Jackson', 'comic', [1]],
+    ]);
+  });
+
+  it('a volume that says its edition beats one that does not', () => {
+    const [row] = groupResults([r({ title: 'Bless, Vol. 1', isbn13: '1' }), r({ title: 'Bless, Vol. 1 (manga)', isbn13: '2' })]) as SeriesResult[];
+    expect(row.found.map((f) => f.result.isbn13)).toEqual(['2']);
+  });
+
   it('leaves out volume-less editions of a series it shows', () => {
     const items = groupResults([r({ title: 'Horimiya, Vol. 10' }), r({ title: 'Horimiya' }), r({ title: 'Horimiya Fan Book' })]);
     expect(items.map((x) => (x.kind === 'series' ? x.name : x.result.title))).toEqual(['Horimiya', 'Horimiya Fan Book']);

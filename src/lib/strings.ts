@@ -95,6 +95,7 @@ export const t = {
   moreResults: 'More results',
   searchKindsLabel: 'Show',
   searchKinds: { all: 'All', books: 'Books', cds: 'CDs', vinyl: 'Vinyl' } as Record<'all' | 'books' | 'cds' | 'vinyl', string>,
+  editionKinds: { novel: 'Light novel', manga: 'Manga', comic: 'Comic' } as Record<'novel' | 'manga' | 'comic', string>,
   searchLanguage: 'Language',
   anyLanguage: 'Any language',
   otherLanguages: 'Other languages',

@@ -7,8 +7,9 @@
  * found online for that language (My Dress-Up Darling Vol. 1 → その着せ替え人形は恋をする 1).
  */
 import { isValidIsbn13, isbn13to10 } from '../isbn';
-import { groupSeries, isNovel, seriesOf, type SeriesGroup } from '../series';
+import { groupSeries, seriesOf, type EditionKind, type SeriesGroup } from '../series';
 import type { Book } from '../types';
+import { kindsOf, learnKinds } from './bookKind.svelte';
 import type { Edition } from './editions';
 import { pickCandidate, seriesFacts, type SeriesFacts } from './seriesInfo';
 
@@ -20,14 +21,14 @@ function groupAuthor(g: SeriesGroup): string {
 }
 
 const groupLanguage = (g: SeriesGroup) => [...g.volumes.values()].flat().find((b) => b.language)?.language || 'English';
-const groupNovel = (g: SeriesGroup) => [...g.volumes.values()].flat().some((b) => isNovel(b));
+const groupBooks = (g: SeriesGroup) => [...g.volumes.values()].flat();
 
-const facts = (g: SeriesGroup): Promise<SeriesFacts | null> =>
-  seriesFacts(g.name, groupLanguage(g), groupAuthor(g), groupNovel(g) ? 'novel' : 'manga').catch(() => null);
+const facts = (g: SeriesGroup, kind: EditionKind): Promise<SeriesFacts | null> =>
+  seriesFacts(g.name, groupLanguage(g), groupAuthor(g), kind).catch(() => null);
 
-async function aniListId(g: SeriesGroup): Promise<number | null> {
-  const f = await facts(g);
-  return f ? (pickCandidate(f.candidates, g.name, groupNovel(g), groupAuthor(g))?.id ?? null) : null;
+async function aniListId(g: SeriesGroup, kind: EditionKind): Promise<number | null> {
+  const f = await facts(g, kind);
+  return f ? (pickCandidate(f.candidates, g.name, kind === 'novel', groupAuthor(g))?.id ?? null) : null;
 }
 
 export interface Translations {
@@ -45,17 +46,21 @@ export async function translationsOf(book: Book, books: Book[]): Promise<Transla
   const lang = book.language || 'English';
   const others = [...groupSeries(books).values()].filter((g) => g.key !== here.group.key && groupLanguage(g) !== lang);
   if (!others.length) return none;
-  const id = await aniListId(here.group);
+  // A light novel's translations are light novels, a manga's are manga.
+  await learnKinds([book, ...groupBooks(here.group), ...others.flatMap(groupBooks)]);
+  const kind = kindsOf(groupBooks(here.group))(book);
+  const id = await aniListId(here.group, kind);
   if (id === null) return none;
   const out: Translations = { yours: [], editions: [] };
   for (const g of others) {
-    if ((await aniListId(g)) !== id) continue;
-    const owned = g.volumes.get(here.volume);
+    const kindOf = kindsOf(groupBooks(g));
+    if (!groupBooks(g).some((b) => kindOf(b) === kind) || (await aniListId(g, kind)) !== id) continue;
+    const owned = g.volumes.get(here.volume)?.filter((b) => kindOf(b) === kind);
     if (owned?.length) {
       out.yours.push(...owned);
       continue;
     }
-    const found = new Map((await facts(g))?.volumes ?? []).get(here.volume);
+    const found = new Map((await facts(g, kind))?.volumes ?? []).get(here.volume);
     if (!found || !isValidIsbn13(found.isbn13)) continue;
     const year = Number(found.published.slice(0, 4));
     out.editions.push({

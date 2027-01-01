@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { barcodeVariants, gtinCheckDigit, isValidGtin, parseCode, sameBarcode } from '../src/lib/barcode';
-import { formatVolume, normalizeVolume, volumeTitle } from '../src/lib/volume';
+import { formatVolume, normalizeMusicVolume, normalizeVolume, volumeTitle } from '../src/lib/volume';
 import { mapMusicBrainz, musicCategory } from '../src/lib/lookup/musicbrainz';
 import { isMusic } from '../src/lib/categories';
 import { authorMatches, bestMatch, mapOLSearch, titleSimilarity } from '../src/lib/lookup/titleSearch';
@@ -140,6 +140,24 @@ describe('volume numbers in titles', () => {
     expect(v('Fahrenheit 451')).toEqual(['Fahrenheit 451', '']);
     expect(v('1984')).toEqual(['1984', '']);
     expect(v('Catch-22', 'A Novel')).toEqual(['Catch-22', 'A Novel']);
+  });
+  it('reads Turkish "6. Cilt"', () => {
+    expect(v('Oyuncak Bebek Sevgilim 6. Cilt')).toEqual(['Oyuncak Bebek Sevgilim, Vol. 6', '']);
+  });
+  it("takes a subtitle that's also in the title out of the title", () => {
+    expect(v('その着せ替え人形は恋をする Season 2　ＴＶアニメ公式ファンブック 嬉しすぎてブチ上げよいちょ！', '嬉しすぎてブチ上げよいちょ!')).toEqual([
+      'その着せ替え人形は恋をする Season 2　ＴＶアニメ公式ファンブック',
+      '嬉しすぎてブチ上げよいちょ!',
+    ]);
+    expect(v('Progressive 3: The Hidden Thread', 'The Hidden Thread')).toEqual(['Progressive 3', 'The Hidden Thread']);
+    expect(v('It Ends with Us', 'Us')).toEqual(['It Ends with Us', 'Us']);
+  });
+  it('writes "Vol." on records the same way, and nothing else', () => {
+    const m = (title: string) => normalizeMusicVolume({ title }).title;
+    expect(m('Adoのベストアドバム Vol.1')).toBe('Adoのベストアドバム, Vol. 1');
+    expect(m('Adoのベストアドバム, Vol. 2')).toBe('Adoのベストアドバム, Vol. 2');
+    expect(m('Symphony No. 5')).toBe('Symphony No. 5');
+    expect(m('Abbey Road')).toBe('Abbey Road');
   });
   it('formats catalogue volume fields', () => {
     expect(formatVolume('Title', '02')).toBe('Title, Vol. 2');

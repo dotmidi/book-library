@@ -27,6 +27,14 @@ describe('cleanSummary', () => {
     expect(cleanSummary('夜のメイド喫茶で何かが起こる!?')).toBe('夜のメイド喫茶で何かが起こる!?');
   });
 
+  it("drops a library record's quotes and source, and the book's small print", () => {
+    expect(cleanSummary('"Kirito is stuck in "Sword Art Online" until the game is beaten"--')).toBe('Kirito is stuck in "Sword Art Online" until the game is beaten');
+    expect(cleanSummary('"A story."--Provided by publisher.')).toBe('A story.');
+    expect(cleanSummary('A story about smoking. --')).toBe('A story about smoking.');
+    expect(cleanSummary('"First published in Japan in 2019 by SQUARE ENIX CO., LTD"--Colophon.')).toBe('');
+    expect(cleanSummary('"A triumph."--The Guardian')).toBe('"A triumph."--The Guardian');
+  });
+
   it('is empty for nothing', () => {
     expect(cleanSummary('')).toBe('');
   });

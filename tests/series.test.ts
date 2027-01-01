@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupSeries, isNovel, parseVolume, sameVolumeTitle, seriesKey, seriesOf } from '../src/lib/series';
+import { categoryFor, groupSeries, isNovel, knownKind, parseVolume, sameVolumeTitle, seriesKey, seriesOf } from '../src/lib/series';
 import { mapAniList, mapVolumes, pickCandidate, samePerson, volumeQueries } from '../src/lib/lookup/seriesInfo';
 import { emptyBook, type Book } from '../src/lib/types';
 
@@ -99,7 +99,7 @@ describe('AniList', () => {
     { id: 3, title: { english: 'Something Else' }, format: 'MANGA', status: 'FINISHED', volumes: 3 },
   ]);
   it('maps titles and counts', () => {
-    expect(cands[1]).toEqual({ id: 2, title: 'Royal Tailor', format: 'NOVEL', status: 'FINISHED', volumes: 7, staff: [] });
+    expect(cands[1]).toEqual({ id: 2, title: 'Royal Tailor', format: 'NOVEL', status: 'FINISHED', volumes: 7, staff: [], names: ['Royal Tailor'] });
   });
   it('prefers manga, or novels for novel-like books', () => {
     expect(pickCandidate(cands, 'Royal Tailor', false)?.id).toBe(1);
@@ -147,6 +147,11 @@ describe('isNovel', () => {
     expect(isNovel(b('Absolute Batman Vol. 1', 'Comics & Graphic Novels'))).toBe(false);
     expect(isNovel(b('Villainess, Vol. 6 (Light Novel)', 'Comics'))).toBe(true);
     expect(isNovel(b('Villainess, Vol. 2 (Manga)', 'Light Novel'))).toBe(false);
+  });
+  it('says nothing when the book does not', () => {
+    expect(knownKind(b('The Apothecary Diaries 1', 'Book', 'SQUARE ENIX MANGA & BOOKS'))).toBe('');
+    expect(knownKind(b('The Apothecary Diaries 7', 'Book', 'Square Enix Manga'))).toBe('manga');
+    expect(knownKind(b('Call of the Night, Vol. 1', 'Manga', 'VIZ'))).toBe('manga');
   });
 });
 
@@ -248,6 +253,17 @@ describe('covers', () => {
   });
 });
 
+
+describe('category of a scanned volume', () => {
+  const b = (title: string, publisher = '') => book(title, { publisher });
+  it('comes from its publisher or title first, then from the rest of its series', () => {
+    const mine = [book('Horimiya, Vol. 1', { category: 'Manga' }), book('Horimiya, Vol. 2', { category: 'Manga' })];
+    expect(categoryFor(b('Horimiya, Vol. 3', 'Yen Press'), mine)).toBe('Manga');
+    expect(categoryFor(b('Horimiya, Vol. 3', 'Yen On'), mine)).toBe('Novel');
+    expect(categoryFor(b('Horimiya, Vol. 3'), [...mine, book('Horimiya, Vol. 4', { category: 'Novel' })])).toBe('');
+    expect(categoryFor(b('Goodbye to Berlin'), mine)).toBe('');
+  });
+});
 
 describe('googleCoverQuery', () => {
   it('searches volumes in the app format and requires the same volume', async () => {

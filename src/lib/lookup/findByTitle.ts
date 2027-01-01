@@ -5,13 +5,16 @@
  * the same time, ten results each, and merges them. Open Library leads: it knows how
  * many people logged a book, so among results that contain everything typed the most
  * read books come first, English ones before other languages (LANGUAGE_ORDER).
- * Google Books fills in what Open Library is missing.
+ * Google Books fills in what Open Library is missing. When no book has every typed word,
+ * Google is asked once more for the exact words (#21): "Şifacı Günceleri" gets English
+ * "healer chronicles" otherwise, though Google has the Turkish books.
  */
 import { config } from '../config';
 import { isValidIsbn10, isValidIsbn13, isbn10to13 } from '../isbn';
 import { languageCode, languageName } from '../languages';
 import { guessLanguage } from '../isbnRegion';
 import { fold } from '../search';
+import { parseVolume } from '../series';
 import { coverUrlFromId } from './openlibrary';
 import { limits } from './limits';
 import { extractYear } from './provider';
@@ -343,6 +346,25 @@ export function mergeResults(query: string, lists: TitleResult[][]): TitleResult
     .map((x) => x.r);
 }
 
+/**
+ * Without Google's guesses: once something has every typed word, its books that share no word
+ * with the search go. When nothing matches they stay ("Kusuriya no Hitorigoto" gives The
+ * Apothecary Diaries). Open Library only answers with books that match, also by another title.
+ */
+export function dropGuesses(query: string, results: TitleResult[]): TitleResult[] {
+  const q = words(query);
+  if (!results.some((r) => popularityStep(query, r) > 0)) return results;
+  return results.filter((r) => r.source !== 'google' || wordsFound(q, words([r.title, r.subtitle].join(' ')), r.authors) > 0);
+}
+
+/** The exact words to ask Google for when a search found no real match; '' when quotes wouldn't help. */
+export function exactQuery(query: string): string {
+  if (query.includes('"')) return '';
+  // "Şifacı Günceleri 3": the name alone, which finds every volume.
+  const name = (parseVolume(query)?.base ?? query).trim();
+  return /\s/.test(name) ? `"${name}"` : '';
+}
+
 /** What to look for: everything, or only books, CDs or records. */
 export type SearchKind = 'all' | 'books' | 'cds' | 'vinyl';
 
@@ -390,6 +412,13 @@ export async function searchTitles(query: string, page = 0, signal?: AbortSignal
     music ? searchMusicBrainz(q, page, signal, format).catch(() => []) : [],
     music ? searchDiscogs(q, page, PAGE_SIZE, signal, kind === 'cds' ? 'CD' : kind === 'vinyl' ? 'Vinyl' : '').catch(() => []) : [],
   ]);
+  const exact = books && page === 0 ? exactQuery(q) : '';
+  if (exact && !mergeResults(q, lists.slice(0, 2)).some((r) => inLanguage(r, language) && popularityStep(q, r) > 0)) {
+    // Without the language: Google's own filter loses the Turkish books it has.
+    const again = await searchGoogle(exact, 0, signal).catch(() => []);
+    const wanted = quotedPhrases(exact);
+    if (again.some((r) => containsPhrases(r, wanted))) lists[0] = again;
+  }
   const phrases = quotedPhrases(q);
   const results = mergeResults(q, lists).filter((r) => ofKind(r, kind) && inLanguage(r, language) && containsPhrases(r, phrases));
   // Each source returns up to PAGE_SIZE; a full page from any of them means there may be more.

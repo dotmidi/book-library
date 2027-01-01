@@ -7,10 +7,11 @@ import { lookupBarcode, lookupBook, metadataToBook } from '../lookup/service';
 import { library } from '../store/library.svelte';
 import { emptyBook, todayIso, type Book } from '../types';
 import { BOUGHT, notHere, onWishlist } from '../borrow';
-import type { SeriesGroup } from '../series';
+import { categoryFor, type SeriesGroup } from '../series';
 import { formatVolume } from '../volume';
 import { guessLanguage } from '../isbnRegion';
 import { findCover } from '../lookup/covers';
+import { guessVolume, type VolumeGuess } from './guessVolume';
 import { isMagazineCode } from '../categories';
 import { scanFeedback } from './feedback';
 
@@ -142,6 +143,7 @@ class ScanSession {
     card.sources = out.sources;
     if (out.metadata) {
       card.draft = metadataToBook(out.metadata, card.isbn13, card.isbn10, card.kind === 'barcode' ? card.code : '');
+      if (card.kind === 'isbn' && !out.metadata.category) card.draft.category = categoryFor(card.draft, library.books) || card.draft.category;
       // Already on the wishlist under its title (no ISBN yet, or another edition's): offer "Bought it".
       const wished = this.wishlistMode ? undefined : library.findWishlistByTitle(card.draft.title);
       if (wished && this.borrowedMode) {
@@ -186,12 +188,21 @@ class ScanSession {
     c.bookId = saved.id;
     c.draft = saved;
     c.state = 'saved';
+    if (!book) library.sortLater(saved.id);
+  }
+
+  /** What an ISBN no source knows probably is, going by its number and what you just added. */
+  guess(key: number): VolumeGuess | null {
+    const c = this.card(key);
+    if (!c || c.kind !== 'isbn') return null;
+    const added = this.cards.flatMap((x) => ((x.state === 'saved' || x.state === 'bought') && x.bookId && library.get(x.bookId)) || []);
+    return guessVolume(c.isbn13, library.books, added);
   }
 
   /**
    * An ISBN no source knows (often a translated edition, e.g. a Turkish manga
    * volume), saved as a volume of a series you already have: the title and
-   * author come from the series, the language from the ISBN, the cover from
+   * author come from the series (the publisher too, in the same language), the language from the ISBN, the cover from
    * Amazon when it has one. A wishlist entry for that volume is completed instead.
    */
   async saveAsVolume(key: number, group: SeriesGroup, volume: number) {
@@ -205,6 +216,7 @@ class ScanSession {
     const sample = all.find((b) => b.authors.join('; ') === common) ?? all[0];
     const title = formatVolume(group.name, volume);
     const language = guessLanguage(c.isbn13) || sample?.language || '';
+    const publisher = all.find((b) => b.language === language && b.publisher)?.publisher ?? '';
     const cover_url = await findCover({ isbn13: c.isbn13, isbn10: c.isbn10, title, authors: sample?.authors });
     const wished = library.findWishlistByTitle(title);
     if (wished && this.matchWishlist) {
@@ -220,6 +232,7 @@ class ScanSession {
       isbn10: c.isbn10,
       title,
       authors: sample?.authors ?? [],
+      publisher,
       category: sample?.category ?? '',
       language,
       cover_url,

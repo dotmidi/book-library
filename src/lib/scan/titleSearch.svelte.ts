@@ -2,7 +2,7 @@
  * The title search on the Add page (#1). Kept outside the page so the results
  * stay while you open a result or the form and come back.
  */
-import { PAGE_SIZE, quotedPhrases, searchTitles, type SearchKind, type TitleResult } from '../lookup/findByTitle';
+import { dropGuesses, PAGE_SIZE, quotedPhrases, searchTitles, type SearchKind, type TitleResult } from '../lookup/findByTitle';
 import { groupResults, type ResultItem, type SeriesResult } from '../lookup/seriesResults';
 import { go } from '../router.svelte';
 import { emptyBook } from '../types';
@@ -17,7 +17,7 @@ class TitleSearch {
   /** Everything fetched so far, best first; grouped by series, `results` shows the first `shown` rows. */
   private all = $state<TitleResult[]>([]);
   private shown = $state(PAGE_SIZE);
-  private grouped = $derived(groupResults(this.all, 'English', this.query));
+  private grouped = $derived(groupResults(dropGuesses(this.query, this.all), 'English', this.query));
   results = $derived<ResultItem[]>(this.grouped.slice(0, this.shown));
   /** The series opened from the results (its page lists every volume). */
   series = $state<SeriesResult | null>(null);

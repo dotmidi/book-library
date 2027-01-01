@@ -1,6 +1,6 @@
 import type { BookMetadata } from '../types';
 import { languageName } from '../languages';
-import { extractYear, type MetadataProvider } from './provider';
+import { extractYear, pageCount, type MetadataProvider } from './provider';
 import { limits } from './limits';
 
 /** Open Library asks for ≤1 request/second; this is shared by every OL call in the app. */
@@ -45,7 +45,7 @@ export function mapOpenLibrary(isbn13: string, data: OLData | undefined, details
     authors: (data.authors ?? []).map((a) => a.name?.trim() ?? '').filter(Boolean),
     publisher: data.publishers?.[0]?.name?.trim() ?? '',
     year: extractYear(data.publish_date),
-    pages: data.number_of_pages ?? null,
+    pages: pageCount(data.number_of_pages),
     language: lang ? languageName(lang) : '',
     cover_url: cover,
   };

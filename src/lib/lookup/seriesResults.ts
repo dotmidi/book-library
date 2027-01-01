@@ -1,6 +1,6 @@
 /**
- * Title search results by series: one row per series per language (with the
- * volumes found so far), single rows for everything else.
+ * Title search results by series: one row per series per language, manga and light
+ * novels apart (#21), with the volumes found so far; single rows for everything else.
  *
  * A result belongs to a series when its title has a volume number ("Horimiya,
  * Vol. 4", "Bless 3") or when Open Library records its series ("Harry Potter",
@@ -13,16 +13,18 @@
  * the best-ranked edition (English first, most read), with an ISBN and a cover where
  * another edition has them. The book page lists every edition to switch to.
  */
-import { parseVolume, seriesKey } from '../series';
+import { editionOf, parseVolume, seriesKey, type Edition } from '../series';
 import { fold } from '../search';
 import type { TitleResult } from './findByTitle';
 
 export interface SeriesResult {
   kind: 'series';
-  /** Series key + language: one row per language. */
+  /** Series key + language + edition: one row for each. */
   key: string;
   name: string;
   language: string;
+  /** Light novel, manga or comic, when the results say so. */
+  edition: Edition;
   authors: string[];
   /** Cover of the lowest volume found (volume 1 when there is one). */
   cover: string;
@@ -89,26 +91,45 @@ export function groupResults(results: TitleResult[], preferred = 'English', quer
     return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   };
 
+  // Open Library names its light novels ("… (light novel)"), not its manga: next to one, a work without the note is the manga.
+  const ownEdition = (m: Member): Edition =>
+    editionOf(m.r) ||
+    (m.r.source === 'openlibrary' && (byName.get(seriesKey(m.base)) ?? []).some((x) => x.r.source === 'openlibrary' && editionOf({ title: x.r.workTitle ?? x.r.title }) === 'novel') ? 'manga' : '');
+
+  // Results that don't say what they are join the series' only edition. With both a manga and a
+  // light novel they could be either, so they're left out (null): each row's page lists every volume.
+  // A comic never takes them in: they're more likely the novels it was made from.
+  const editionIn = (m: Member, language: string): Edition | null => {
+    const own = ownEdition(m);
+    if (own) return own;
+    const near = (byName.get(seriesKey(m.base)) ?? []).filter((x) => languageOf(x) === language);
+    const known = new Set(near.map(ownEdition).filter((e) => e && e !== 'comic'));
+    return known.size > 1 ? null : ([...known][0] ?? '');
+  };
+
   const groups = new Map<string, SeriesResult>();
-  const books = new Map<string, BookResult>();
+  const books = new Map<string, BookResult[]>();
   const out: ResultItem[] = [];
   for (const r of results) {
     const m = members.get(r);
     if (m && valid.has(seriesKey(m.base))) {
       const language = languageOf(m);
-      const key = `${seriesKey(m.base)}|${language}`;
+      const edition = editionIn(m, language);
+      if (edition === null) continue;
+      const key = `${seriesKey(m.base)}|${language}|${edition}`;
       let g = groups.get(key);
       if (!g) {
-        g = { kind: 'series', key, name: m.base, language, authors: r.authors, cover: '', found: [], olKey: m.olKey };
+        g = { kind: 'series', key, name: m.base, language, edition, authors: r.authors, cover: '', found: [], olKey: m.olKey };
         groups.set(key, g);
         out.push(g); // at the position of its best-ranked volume
       }
       if (m.base.length > g.name.length) g.name = m.base;
       if (!g.olKey && m.olKey) g.olKey = m.olKey;
       const same = g.found.find((f) => f.n === m.n);
-      // One entry per volume: the one with an ISBN, with a cover from either.
+      // One entry per volume: the one that says its edition, then the one with an ISBN, with a cover from either.
       if (!same) g.found.push({ n: m.n, result: r });
-      else {
+      else if (edition && !editionOf(same.result) && editionOf(r)) same.result = r;
+      else if (!edition || editionOf(r) || !editionOf(same.result)) {
         const [keep, other] = !same.result.isbn13 && r.isbn13 ? [r, same.result] : [same.result, r];
         same.result = keep.cover_url || !other.cover_url ? keep : { ...keep, cover_url: other.cover_url };
       }
@@ -117,7 +138,8 @@ export function groupResults(results: TitleResult[], preferred = 'English', quer
     // A volume-less edition of a series we're showing ("Horimiya", library binding): leave it out.
     if (!m && !r.barcode && valid.has(seriesKey(r.title))) continue;
     const bk = bookKey(r);
-    const same = bk ? books.get(bk) : undefined;
+    const edition = editionOf(r);
+    const same = (books.get(bk) ?? []).find((x) => !edition || !editionOf(x.result) || editionOf(x.result) === edition);
     if (same) {
       // Another edition of a book already listed: it only lends an ISBN or a cover.
       const keep = !same.result.isbn13 && r.isbn13 ? r : same.result;
@@ -126,7 +148,7 @@ export function groupResults(results: TitleResult[], preferred = 'English', quer
       continue;
     }
     const item: BookResult = { kind: 'book', key: r.key, result: r };
-    if (bk) books.set(bk, item);
+    if (bk) books.set(bk, [...(books.get(bk) ?? []), item]);
     out.push(item);
   }
 

@@ -8,8 +8,8 @@
   import { library } from '../lib/store/library.svelte';
   import { loadSeriesVolumes, type PickVolume, type SeriesVolumes } from '../lib/lookup/seriesVolumes';
   import { STATUS_LABEL } from '../lib/lookup/seriesInfo';
-  import { fillBlanks, lookupBook } from '../lib/lookup/service';
   import { groupSeries, seriesKey } from '../lib/series';
+  import { kindsOf, learnKinds } from '../lib/lookup/bookKind.svelte';
   import { back } from '../lib/router.svelte';
   import { toast } from '../lib/toast.svelte';
   import { t } from '../lib/strings';
@@ -30,11 +30,16 @@
   });
 
   const mySeries = $derived(groupSeries(library.books));
+  const yours = $derived([...(mySeries.get(seriesKey(s?.name ?? ''))?.volumes.values() ?? [])].flat());
+  const kindOf = $derived(kindsOf(yours));
+  $effect(() => {
+    if (s?.edition && yours.length) void learnKinds(yours);
+  });
 
-  /** Your copy of this volume, in any edition or language. */
+  /** Your copy of this volume, in any language: of the manga or the light novel, when the row is one of them. */
   function mine(v: PickVolume): Book[] {
     if (s?.olKey) return library.books.filter((b) => (v.isbn13 && b.isbn13 === v.isbn13) || seriesKey(b.title) === seriesKey(v.title));
-    return mySeries.get(seriesKey(s?.name ?? ''))?.volumes.get(v.n) ?? [];
+    return (mySeries.get(seriesKey(s?.name ?? ''))?.volumes.get(v.n) ?? []).filter((b) => (v.isbn13 && b.isbn13 === v.isbn13) || !s?.edition || (kindOf(b) === 'novel') === (s.edition === 'novel'));
   }
 
   const rows = $derived(
@@ -61,7 +66,8 @@
     const ids: string[] = [];
     try {
       for (const v of data.volumes.filter((x) => picked.includes(x.n))) {
-        const b = await library.add({ ...asBook(v), id: '', language: s.language, wishlist, needs_details: false });
+        // The category keeps a light novel apart from the manga of the same name once it's in the library.
+        const b = await library.add({ ...asBook(v), id: '', category: s.edition ? { novel: 'Novel', manga: 'Manga', comic: 'Comic' }[s.edition] : '', language: s.language, wishlist, needs_details: false });
         ids.push(b.id);
       }
       ticked = [];
@@ -74,14 +80,7 @@
     } finally {
       busy = false;
     }
-    // Publisher, pages, year…: filled in from the ISBN in the background.
-    for (const id of ids) {
-      const b = library.get(id);
-      if (!b?.isbn13) continue;
-      const { metadata } = await lookupBook(b.isbn13).catch(() => ({ metadata: null }));
-      const now = library.get(id);
-      if (metadata && now) await library.update(id, fillBlanks(now, metadata));
-    }
+    await library.fillDetails(ids);
   }
 </script>
 
@@ -93,7 +92,7 @@
   {:else}
     <header class="head">
       <h1 lang={langAttr(s.language)}>{s.name}</h1>
-      <p class="muted">{[s.authors[0], s.language].filter(Boolean).join(' · ')}</p>
+      <p class="muted">{[s.authors[0], s.language, s.edition && t.editionKinds[s.edition]].filter(Boolean).join(' · ')}</p>
       {#if data?.candidate}
         <span class="chip" class:done={data.candidate.status === 'FINISHED'}>{STATUS_LABEL[data.candidate.status] ?? data.candidate.status}</span>
       {/if}

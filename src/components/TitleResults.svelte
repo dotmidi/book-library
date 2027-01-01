@@ -9,7 +9,8 @@
   import { emptyBook, type Book } from '../lib/types';
   import { LANGUAGE_ORDER, type TitleResult } from '../lib/lookup/findByTitle';
   import type { SeriesResult } from '../lib/lookup/seriesResults';
-  import { groupSeries, seriesKey } from '../lib/series';
+  import { editionOf, groupSeries, seriesKey } from '../lib/series';
+  import { kindsOf, learnKinds } from '../lib/lookup/bookKind.svelte';
   import { defaultCategory } from '../lib/categories';
   import { tick } from 'svelte';
 
@@ -39,14 +40,28 @@
 
   const details = (r: TitleResult) => [r.authors[0], r.year, r.language].filter(Boolean).join(' · ');
 
+  function kindLabel(r: TitleResult): string {
+    const edition = r.category || r.barcode ? '' : editionOf(r);
+    return edition ? t.editionKinds[edition] : defaultCategory(r);
+  }
+
   const mySeries = $derived(groupSeries(library.books));
 
   /** How many volumes of this series you have (any edition). */
   function ownedCount(s: SeriesResult): number {
     if (s.olKey) return s.found.filter((f) => owned(f.result) && !owned(f.result)?.wishlist).length;
     const g = mySeries.get(seriesKey(s.name));
-    return g ? [...g.volumes.values()].filter((list) => list.some((b) => !b.wishlist)).length : 0;
+    if (!g) return 0;
+    const kindOf = kindsOf([...g.volumes.values()].flat());
+    const counts = (b: Book) => !b.wishlist && (!s.edition || (kindOf(b) === 'novel') === (s.edition === 'novel'));
+    return [...g.volumes.values()].filter((list) => list.some(counts)).length;
   }
+
+  // Your books of a series with a manga and a light novel row: which of the two they are.
+  $effect(() => {
+    const yours = titleSearch.results.flatMap((x) => (x.kind === 'series' && x.edition ? [...(mySeries.get(seriesKey(x.name))?.volumes.values() ?? [])].flat() : []));
+    if (yours.length) void learnKinds(yours);
+  });
 
   function seriesCover(s: SeriesResult): Book {
     return { ...emptyBook(), id: s.key, title: s.name, authors: s.authors, cover_url: s.cover };
@@ -88,7 +103,7 @@
                 <span class="title" lang={langAttr(item.language)}>{item.name}</span>
                 <span class="sub">{[item.authors[0], item.language].filter(Boolean).join(' · ')}</span>
                 <span class="chips">
-                  <span class="chip">{defaultCategory(item.found[0]?.result ?? {})}</span>
+                  <span class="chip">{item.edition ? t.editionKinds[item.edition] : defaultCategory(item.found[0]?.result ?? {})}</span>
                   {#if have}<span class="chip">{t.inCollectionCount(have)}</span>{/if}
                 </span>
               </span>
@@ -105,7 +120,7 @@
               <span class="title" lang={langAttr(r.language)}>{r.title}</span>
               {#if details(r)}<span class="sub">{details(r)}</span>{/if}
               <span class="chips">
-                <span class="chip">{defaultCategory(r)}</span>
+                <span class="chip">{kindLabel(r)}</span>
                 {#if titleSearch.picked.includes(r.key)}
                   <span class="chip ok">{t.addedBelow}</span>
                 {:else if mine}

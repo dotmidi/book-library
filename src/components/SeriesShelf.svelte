@@ -4,8 +4,9 @@
   import ShopMenu from './ShopMenu.svelte';
   import { shopLinks } from '../lib/shops';
   import { library } from '../lib/store/library.svelte';
-  import { isNovel, seriesKey, seriesOf } from '../lib/series';
-  import { STATUS_LABEL, pickCandidate, seriesFacts, type SeriesFacts } from '../lib/lookup/seriesInfo';
+  import { seriesKey, seriesOf } from '../lib/series';
+  import { kindsOf, learnKinds } from '../lib/lookup/bookKind.svelte';
+  import { STATUS_LABEL, hasName, pickCandidate, seriesFacts, type SeriesFacts } from '../lib/lookup/seriesInfo';
   import { bookSeries, type BookSeries } from '../lib/lookup/bookSeries';
   import { formatVolume } from '../lib/volume';
   import { toast } from '../lib/toast.svelte';
@@ -38,26 +39,44 @@
     return () => (cancelled = true);
   });
 
-  /** Light novel or manga: the books in the series decide (category, publisher imprint, title note). */
-  const preferNovel = $derived([...(group?.volumes.values() ?? [])].flat().some((b) => isNovel(b)));
+  /** Light novel or manga: the shelf shows this book's kind only. Undecided until books that don't say are looked up. */
+  const allBooks = $derived([...(group?.volumes.values() ?? [])].flat());
+  let learnedFor = $state('');
+  $effect(() => {
+    const key = group?.key;
+    if (!key) return;
+    let cancelled = false;
+    learnKinds([book, ...allBooks]).then(() => !cancelled && (learnedFor = key));
+    return () => (cancelled = true);
+  });
+  const kindOf = $derived(kindsOf(allBooks));
+  const kind = $derived(group && learnedFor === group.key ? kindOf(book) : null);
+  const volumes = $derived.by(() => {
+    const out = new Map<number, Book[]>();
+    for (const [n, list] of group?.volumes ?? []) {
+      const same = kind ? list.filter((b) => kindOf(b) === kind) : list;
+      if (same.length) out.set(n, same);
+    }
+    return out;
+  });
 
   /** The series' author: the first author most of its volumes share. */
   const author = $derived.by(() => {
     const counts = new Map<string, number>();
-    for (const b of [...(group?.volumes.values() ?? [])].flat()) if (b.authors[0]) counts.set(b.authors[0], (counts.get(b.authors[0]) ?? 0) + 1);
+    for (const b of [...volumes.values()].flat()) if (b.authors[0]) counts.set(b.authors[0], (counts.get(b.authors[0]) ?? 0) + 1);
     return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
   });
 
   // Load series facts (AniList + Google Books) for this series.
   $effect(() => {
     const g = group;
-    if (!g) return;
+    const k = kind;
+    if (!g || !k) return;
     const lang = book.language || 'English';
     const who = author;
-    const kind = preferNovel ? 'novel' : 'manga';
     loading = true;
     let cancelled = false;
-    seriesFacts(g.name, lang, who, kind)
+    seriesFacts(g.name, lang, who, k)
       .then((f) => !cancelled && (facts = f))
       .finally(() => !cancelled && (loading = false));
     return () => (cancelled = true);
@@ -65,7 +84,7 @@
 
   const candidate = $derived.by(() => {
     if (!facts || !group) return null;
-    return pickCandidate(facts.candidates, group.name, preferNovel, author);
+    return pickCandidate(facts.candidates, group.name, kind === 'novel', author);
   });
   const englishVolumes = $derived(new Map(facts?.volumes ?? []));
 
@@ -76,11 +95,11 @@
     if (!group) return false;
     if (group.confirmed) return true;
     if (!facts) return false;
-    if (facts.candidates.some((c) => seriesKey(c.title) === group.key)) return true;
-    return new Set([...group.volumes.keys(), ...englishVolumes.keys()]).size >= 3;
+    if (facts.candidates.some((c) => hasName(c, group.name))) return true;
+    return new Set([...volumes.keys(), ...englishVolumes.keys()]).size >= 3;
   });
 
-  const ownedNumbers = $derived(group ? [...group.volumes.keys()] : []);
+  const ownedNumbers = $derived([...volumes.keys()]);
   const highestKnown = $derived(Math.max(0, ...ownedNumbers, ...englishVolumes.keys()));
   // AniList's total for finished series; otherwise as far as volumes are known (incl. announced ones).
   const total = $derived(candidate?.volumes ?? null);
@@ -103,7 +122,7 @@
     if (!group) return [];
     const out: Tile[] = [];
     for (let n = 1; n <= shownCount; n++) {
-      const list = group.volumes.get(n) ?? [];
+      const list = volumes.get(n) ?? [];
       // A given-back volume shows like a wishlist one (its own page lets you borrow it again).
       const owned = list.find(inCollection);
       const wished = list.find(onWishlist) ?? list.find(notHere);
@@ -139,9 +158,9 @@
     return `#/preview?${q}`;
   }
 
-  async function addToWishlist(tile: Tile) {
+  async function addToWishlist(tile: Tile): Promise<string> {
     const sample = book;
-    await library.add({
+    const b = await library.add({
       ...emptyBook(),
       title: tile.title,
       isbn13: tile.isbn13,
@@ -153,6 +172,7 @@
       wishlist: true,
       needs_details: false,
     });
+    return b.id;
   }
 
   async function addAllMissing() {
@@ -160,7 +180,9 @@
     try {
       // Count first: each one added stops being "missing", so missing.length is 0 afterwards.
       const todo = [...missing];
-      for (const tile of todo) await addToWishlist(tile);
+      const ids: string[] = [];
+      for (const tile of todo) ids.push(await addToWishlist(tile));
+      void library.fillDetails(ids);
       toast.show(t.addedToWishlist(todo.length));
     } finally {
       busy = false;
@@ -205,7 +227,7 @@
               </a>
               {#if !readonly}
                 <span class="tilebtns">
-                  <button class="small plus" onclick={() => addToWishlist(tile)} aria-label={t.seriesAddWishlistFor(tile.label)} title={t.seriesAddWishlist}>+</button>
+                  <button class="small plus" onclick={async () => library.fillDetails([await addToWishlist(tile)])} aria-label={t.seriesAddWishlistFor(tile.label)} title={t.seriesAddWishlist}>+</button>
                   <ShopMenu small links={shopLinks({ isbn13: tile.isbn13, title: tile.title, authors: book.authors }, book)} label={t.shopFor(tile.label)} />
                 </span>
               {/if}

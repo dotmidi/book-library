@@ -8,6 +8,13 @@ short bullets, no technical terms.
 Keep every entry as `## <version> — <date>` followed by `- ` lines, newest first. The version in
 `package.json` must match the newest entry (a test checks this).
 
+## 2.1.0 — 2027-01-01
+- Manga and light novels of the same series are kept apart
+- Title search finds more foreign titles
+- Scanned books get a better category, title and summary
+- Volumes added from a series get their year and pages
+- Unknown volumes get their series and number suggested
+
 ## 2.0.0 — 2026-12-23
 - Your collection on a round 3D bookcase that turns, opened from Library
 - Records and CDs hang above it, each on its own shelf
